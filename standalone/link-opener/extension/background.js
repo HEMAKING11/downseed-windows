@@ -307,27 +307,26 @@ async function run(id) {
     try { ctrl.abort(); } catch { /* already done */ }
   }
 
-  // 200 and 206 are the file. 416 says the range was refused but the file is there and states its size.
-  const answered = head.status === 200 || head.status === 206 || (head.status === 416 && head.range !== "");
-  const looksLikePage =
+  // One rule, the same one the download guard uses: only a successful answer can be judged a page. 200 and 206 are the
+  // file, 416 says the range was refused but the file is there and states its size. Everything else - a thrown
+  // request, an aborted connection, a refusal status, an answer with no type at all - is unclear, and unclear never
+  // refuses. It goes to the ordinary route with the card saying it could not get a clear answer.
+  const ok200 = head.status === 200 || head.status === 206 || (head.status === 416 && head.range !== "");
+  const pageType =
     head.type.includes("html") ||
     head.type.includes("xml") ||
     head.type.startsWith("text/");
 
-  if (!answered || looksLikePage) {
+  if (ok200 && pageType) {
     // The exact old defect, refused here and nowhere near the download manager: an answer that is a page is never
     // saved, whatever it is called and whatever the address ends in.
-    const why = !answered
-      ? "السيرفر رد بـ " + head.status + (head.status === 403 ? " - مش قابل إن الطلب جاي من صفحة الموقع" : "") + "، فمفيش حاجة اتحفظت"
-      : "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت";
-    finish(id, "refused", why, answered ? "page" : "status", head.status);
-    return { ok: false, why: answered ? "page" : "status", status: head.status };
+    finish(id, "refused", "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت", "page", head.status);
+    return { ok: false, why: "page", status: head.status };
   }
 
-  // The request came back but told us nothing: no content type, no disposition. That is not a page and it is not a
-  // file - it is a request that failed quietly, which is exactly what a fixture that aborted a connection produced
-  // when this branch called it a page. He gets the ordinary route instead of a verdict the probe cannot support.
-  if (!head.type && !head.disposition) {
+  // No clear answer: no successful status, or a successful one that told us nothing about what it is. Not a page, not
+  // a file - a question the probe could not answer, so the browser is asked instead of the file being refused.
+  if (!ok200 || (!head.type && !head.disposition)) {
     return await handOverByNavigation(id, head.url, "السيرفر مردش رد واضح، فاللينك راح للمتصفح كتحميل عادي.");
   }
 
@@ -339,7 +338,7 @@ async function run(id) {
   const name = pickName(st.name, head.disposition, head.url);
   // What the host said the file weighs, kept so the download can be held against it: a page served as a download is
   // a few hundred bytes where the file is hundreds of megabytes, whatever type the server claims for it.
-  state(id, { phase: "downloading", name, bytes: head.length, expect: head.length });
+  state(id, { phase: "downloading", name, bytes: head.length, expect: head.length, headStatus: head.status });
   // The tab is about to become the download; it must not be pulled back to the status page by the restore watch.
   if (st.tabId) waiting.delete(st.tabId);
   pendingByUrl.set(st.url, id);
@@ -600,7 +599,13 @@ function finish(id, phase, message, reason, status, detail) {
 // the size the probe measured for the file. A refusal page arrives under the file's own name and can even arrive typed
 // as a binary, so the size is the check that cannot be talked around: a file host that told us 715 MB and then handed
 // the browser 564 bytes handed it a page. Returns which check fired, or "" when the download looks like a file.
-function looksLikePageDownload(name, mime, totalBytes, expectedBytes) {
+function looksLikePageDownload(name, mime, totalBytes, expectedBytes, status) {
+  // A page verdict needs evidence, and the evidence is a successful answer: 200 or 206. A request that was aborted, a
+  // connection that died, a refusal status, an empty body - none of those is a page, they are answers we could not
+  // read. Judging them a page is how a real 1 MB video was deleted once for no reason the person could see, so an
+  // unclear answer never deletes anything: it goes to the ordinary route instead.
+  const s = Number(status);
+  if (Number.isFinite(s) && s !== 0 && s !== 200 && s !== 206) return "";
   const n = String(name || "").toLowerCase();
   const m = String(mime || "").toLowerCase();
   const total = Number(totalBytes);
@@ -656,7 +661,7 @@ chrome.downloads.onCreated.addListener(async (item) => {
   // type, so the name check walked straight past it and the person got a page called like his episode. The type the
   // browser was given is checked first now, and the bytes of a page are deleted rather than left on disk.
   const itemTotal = Number(item.totalBytes || 0);
-  const pageReason = looksLikePageDownload(itemName, itemMime, itemTotal, st.expect);
+  const pageReason = looksLikePageDownload(itemName, itemMime, itemTotal, st.expect, st.headStatus);
   if (pageReason) {
     // In order, and awaited: a file can only be removed once the download has stopped, and erasing the entry first
     // would leave the page on his disk with nothing in the browser to point at it.
@@ -706,7 +711,8 @@ chrome.downloads.onChanged.addListener(async (delta) => {
       // The bytes are in: judge again, on what was actually written rather than on what the headers promised.
       let done = null;
       try { const got = await chrome.downloads.search({ id: delta.id }); done = got && got[0]; } catch { done = null; }
-      const lateWhy = done ? looksLikePageDownload(done.filename, done.mime, done.totalBytes, st.expect) : "";
+      // A completed download answered successfully by definition, so the completion re-check judges on 200.
+      const lateWhy = done ? looksLikePageDownload(done.filename, done.mime, done.totalBytes, st.expect, 200) : "";
       if (lateWhy) {
         (async () => {
           try { await chrome.downloads.removeFile(delta.id); } catch { /* nothing written */ }

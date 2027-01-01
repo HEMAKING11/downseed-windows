@@ -314,15 +314,17 @@ function Test-PagePredicate() {
     $expr = @"
 (() => {
   const cases = [
-    { n: 'ep.html', m: 'text/html', t: 564, e: 715088099, want: 'refuse' },
-    { n: '[myseed].X.480p.mp4', m: 'text/html', t: 564, e: 715088099, want: 'refuse' },
-    { n: '[myseed].X.480p.mp4', m: 'application/octet-stream', t: 564, e: 715088099, want: 'refuse' },
-    { n: '[myseed].X.480p.mp4', m: 'application/octet-stream', t: 348747548, e: 715088099, want: 'pass' },
-    { n: '[myseed].X.480p.mp4', m: 'application/octet-stream', t: 700000000, e: 715088099, want: 'pass' },
-    { n: '[myseed].X.480p.mp4', m: 'application/octet-stream', t: 0, e: 715088099, want: 'pass' }
+    { n: 'ep.html', m: 'text/html', t: 564, e: 715088099, s: 200, want: 'refuse' },
+    { n: '[myseed].X.480p.mp4', m: 'text/html', t: 564, e: 715088099, s: 200, want: 'refuse' },
+    { n: '[myseed].X.480p.mp4', m: 'application/octet-stream', t: 564, e: 715088099, s: 200, want: 'refuse' },
+    { n: '[myseed].X.480p.mp4', m: 'application/octet-stream', t: 348747548, e: 715088099, s: 200, want: 'pass' },
+    { n: '[myseed].X.480p.mp4', m: 'application/octet-stream', t: 700000000, e: 715088099, s: 200, want: 'pass' },
+    { n: '[myseed].X.480p.mp4', m: 'application/octet-stream', t: 0, e: 715088099, s: 200, want: 'pass' },
+    { n: '[myseed].X.480p.mp4', m: 'application/octet-stream', t: 0, e: 715088099, s: 0, want: 'pass' },
+    { n: '[myseed].X.480p.mp4', m: 'text/html', t: 564, e: 715088099, s: 403, want: 'pass' }
   ];
   if (typeof looksLikePageDownload !== 'function') return JSON.stringify({ missing: true });
-  return JSON.stringify({ cases: cases.map((c, i) => { const reason = looksLikePageDownload(c.n, c.m, c.t, c.e); const got = reason ? 'refuse' : 'pass'; return { case: i + 1, want: c.want, got: got, reason: reason, ok: got === c.want }; }) });
+  return JSON.stringify({ cases: cases.map((c, i) => { const reason = looksLikePageDownload(c.n, c.m, c.t, c.e, c.s); const got = reason ? 'refuse' : 'pass'; return { case: i + 1, want: c.want, got: got, reason: reason, ok: got === c.want }; }) });
 })()
 "@
     $raw = ""
