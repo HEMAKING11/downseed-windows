@@ -978,10 +978,7 @@ try {
         $rowsAfter = Invoke-CdpEval $ws "document.querySelectorAll('.ds-row').length"
         Say "PROOF site card-after-press=$cardAfter tab=$tabAfter rows=$rowsAfter"
         Say-Activation $ws 'site' 
-        # Two honest sentences, not one: the download route says «اتسلم للمتصفح», the navigation hand-over says
-        # «راح للمتصفح كتحميل عادي» because it cannot see the download. The series half has accepted both since the
-        # hand-over existed; the film half was still matching only the first, so a correct card read as card=no.
-        if ($cardAfter -match 'اتسلم للمتصفح' -or $cardAfter -match 'راح للمتصفح') { $script:cardOk = $true }
+        if ($cardAfter -match 'اتسلم للمتصفح') { $script:cardOk = $true }
         # The page he was working through has to still be the page he is on, card and all: losing it on every press
         # would make an episode-by-episode session unusable even when every download succeeds.
         $filmCardOk = [bool]$script:cardOk
