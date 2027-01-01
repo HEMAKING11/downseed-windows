@@ -1639,6 +1639,25 @@ try {
             } else { Say 'PROOF trace ours-button none' }
             Compare-Traces $script:siteTrace $script:ourTrace 'press'
         }
+        # --- where the chain landed, and what is on that page ------------------------------------------------------
+        # Read only: nothing here presses anything. The file host's page is the one place we do not touch, so the row
+        # brings back its markup and the shapes of the things that look pressable, and the next step can be written
+        # against the real page instead of a guess.
+        Phase 'chain-landed' {
+            Start-Sleep -Seconds 3
+            $u = ''
+            try { $u = Invoke-CdpEval $ws "location.href" } catch { $u = '' }
+            Say ("PROOF chain landed={0}" -f $u)
+            $html = ''
+            try { $html = Invoke-CdpEval $ws "(() => { try { return document.documentElement.outerHTML.slice(0, 20000); } catch (e) { return ''; } })()" } catch { $html = '' }
+            if ($html) {
+                $f = Join-Path $OutDir 'host-page.html'
+                try { Set-Content -Path $f -Value $html -Encoding utf8; Say ("PROOF host-html url={0} bytes={1} file={2}" -f $u, $html.Length, $f) } catch { }
+            } else { Say 'PROOF host-html none' }
+            $shapes = ''
+            try { $shapes = Invoke-CdpEval $ws "(() => { const out = []; for (const e of document.querySelectorAll('a[href], button, [onclick], span, div')) { const t = (e.textContent || '').trim(); if (!t || t.length > 40) continue; if (!/تحميل|download|اضغط|هنا|ثانية|انتظر|^\d{1,2}$/i.test(t)) continue; out.push(e.tagName.toLowerCase() + ' | ' + t.slice(0, 30) + ' | ' + (e.getAttribute('href') || '').slice(0, 70)); if (out.length > 25) break; } return out.join(' ;; '); })()" } catch { $shapes = '' }
+            if ($shapes) { foreach ($ln in ($shapes -split ' ;; ')) { Say ("PROOF host-shape {0}" -f $ln) } } else { Say 'PROOF host-shape none' }
+        }
         Phase 'echo' {
             try { Test-PrimedPress $ws ($Port + 100) (Join-Path $OutDir 'echo') $pageUrl }
             catch { Say ("PROOF echo failed " + (($_.Exception.Message) -replace '[\r\n]+', ' ')) }

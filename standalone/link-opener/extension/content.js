@@ -26,6 +26,14 @@
   const HOP = "downseed:hop";
   const readMark = (k) => { try { return JSON.parse(sessionStorage.getItem(k) || "null"); } catch { return null; } };
   const writeMark = (k, v) => { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch { } };
+  // The hop marker has to survive a move to another origin - the file host is not the site - and sessionStorage belongs
+  // to the page that wrote it. The extension's own store does not have that limit, so it carries this one.
+  const writeHop = (v) => {
+    try {
+      if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) { chrome.storage.local.set({ "downseed:hop": v }); return; }
+    } catch { }
+    writeMark(HOP, v);
+  };
   const dropMark = (k) => { try { sessionStorage.removeItem(k); } catch { } };
   const fresh = (m, ms) => !!m && Date.now() - Number(m.at || 0) < ms;
   const norm = (s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
@@ -79,7 +87,7 @@
       note("الجودة اللي اخترتها مش على صفحة التحميل. مفيش حاجة اتعملت.", location.href);
       return true;
     }
-    writeMark(HOP, { at: Date.now(), q: p.q });
+    writeHop({ at: Date.now(), q: p.q, from: location.href });
     note("رايحين سيرفر الموقع…", link.href);
     link.click();
     return true;
@@ -572,7 +580,7 @@
           if (link) {
             button.disabled = true;
             setState(state, "رايحين سيرفر الموقع…");
-            writeMark(HOP, { at: Date.now(), q: q.title });
+            writeHop({ at: Date.now(), q: q.title, from: location.href });
             link.click();
             return;
           }
@@ -756,6 +764,18 @@
     // A press that took us to the download page, or to a file host's page, is continued here - before anything of the
     // panel is drawn, because on those pages the panel is not the point.
     if (followPending()) return;
+    // The file host's page: we do not press anything here, but the marker crossed origins so the card can say we arrived
+    // and where, instead of the page being a silent dead end.
+    try {
+      if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
+        chrome.storage.local.get("downseed:hop").then((got) => {
+          const h = got && got["downseed:hop"];
+          if (!fresh(h, 180000)) { if (h) chrome.storage.local.remove("downseed:hop"); return; }
+          chrome.storage.local.remove("downseed:hop");
+          if (!onDownloadPage()) note("وصلنا لصفحة سيرفر الملف. الضغطة عليها ليك - إحنا مش بنضغط في صفحة مش بتاعتنا.", location.href);
+        }).catch(() => { });
+      }
+    } catch { }
     // Nothing at all on a page that is not the site's: the mark appears only where the page carries the site's own
     // download block or a download page behind it. Every other site on the web gets an untouched document.
     //
