@@ -1053,11 +1053,7 @@ try {
         $tabsAfter = $tabWait.count
         Say "PROOF site tabs before=$tabsBefore after=$tabsAfter restored-after=$($tabWait.seconds)s"
         if ($tabsAfter -eq $tabsBefore) { $script:filmTabsOk = $true }
-        # The page-as-a-download case, provoked on purpose on the same route a press takes.
-        try { Test-GuardCatchesPage -PanelWs $ws } catch { Say ("PROOF guard error={0}" -f (($_.Exception.Message) -replace '[\r\n]+', ' ')) }
-        # The no-download path, on the same panel and while the same worker is still listening: at the end of the row
-        # the worker target is gone, and a test that runs when the product is no longer listening proves nothing.
-        try { Test-CardTruth -PanelWs $ws } catch { Say ("PROOF nodl error={0}" -f (($_.Exception.Message) -replace '[\r\n]+', ' ')) }
+        # (both proofs moved above the tab close, where the worker is still awake)
         $first = $null
         for ($i = 0; $i -lt 90; $i++) {
             Start-Sleep -Milliseconds 1000
@@ -1114,6 +1110,11 @@ try {
         # spinner is the one outcome a person cannot act on. Read before the tab is closed, because the card lives there.
         $cardFinal = Invoke-CdpEval $ws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
         Say "PROOF site card-final=$cardFinal"
+        # Both provocations run here, before the tab is closed: an MV3 worker is shut down after half a minute of
+        # quiet, and by the end of the row there is no worker left to inject a rule into - which is exactly why the
+        # first attempt at these two printed empty inject lines and proved nothing.
+        try { Test-GuardCatchesPage -PanelWs $ws } catch { Say ("PROOF guard error={0}" -f (($_.Exception.Message) -replace '[\r\n]+', ' ')) }
+        try { Test-CardTruth -PanelWs $ws } catch { Say ("PROOF nodl error={0}" -f (($_.Exception.Message) -replace '[\r\n]+', ' ')) }
 
         # Close the tab the panel lived in: the file must keep arriving with nothing of the extension on screen.
         # Edge exits when its last tab closes, and with it every way of reading the browser: the series half then had
