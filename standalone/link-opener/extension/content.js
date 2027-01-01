@@ -419,6 +419,15 @@
         }
         button.disabled = true;
         setState(state, "بندوّر على اللينك…");
+        // A press must never end in silence. The resolve can take minutes on a slow day, the worker can be asleep, and
+        // a reply can fail to arrive at all; if nothing has replaced this sentence by now, the card says it does not
+        // know instead of searching forever with the button dead.
+        const watchdog = setTimeout(() => {
+          if (state.textContent === "بندوّر على اللينك…") {
+            setState(state, "مش عارفين إيه اللي حصل في التحميل. جرّب تاني، أو افتح صفحة التحميل وجرّب من هناك.");
+            button.disabled = false;
+          }
+        }, 45000);
         try {
           if (typeof chrome === "undefined" || !chrome.runtime || !chrome.runtime.id) throw new Error("no-extension-context");
           // The site marks its own server on the page, so that marking decides first. The old rule matched the host
@@ -469,6 +478,7 @@
             url: file,
             referer: location.origin + "/",
           }), 30000, "handoff");
+          clearTimeout(watchdog);
           // The card is remembered against this hand-off before anything else, so the outcome can still reach it
           // after the press has returned.
           if (reply && reply.id) { cardForHandoff.set(String(reply.id), state); state.dataset.handoffId = String(reply.id); }
@@ -484,6 +494,7 @@
           button.disabled = true;
           return;
         } catch (err) {
+          clearTimeout(watchdog);
           const code = String((err && err.message) || err);
           if (/no-extension-context|Extension context/.test(code)) {
             setState(state, "الصفحة دي اتفتحت قبل ما الإضافة تتركب. اعمل ريفريش وجرّب تاني.");

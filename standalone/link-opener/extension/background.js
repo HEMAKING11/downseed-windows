@@ -513,9 +513,13 @@ function handOverByNavigation(id, url, note) {
         // The browser took it. The tab has done its job, and the tab is all this watch is for: what was saved is
         // decided by the download itself, which is read for its type before anything is called delivered. Declaring
         // it here is what told a person his episode was on its way while a refusal page was being written to disk.
+        // It is also registered against this hand-off here, because until now nothing was: the watch looked for the
+        // download only to stop watching, so a download that started and then died at zero bytes raised an event
+        // nobody was listening for, and the card stayed on «بندوّر على اللينك…» forever. That is the state he hits.
+        try { byDownload.set(seen.id, id); } catch { /* nothing to register */ }
+        state(id, { downloadId: seen.id, tabId: 0 });
         stop();
         try { await chrome.tabs.remove(tab.id); } catch { /* already gone */ }
-        state(id, { tabId: 0 });
         return;
       }
       if (committedAt && Date.now() - committedAt > 4000) {
@@ -760,7 +764,17 @@ chrome.downloads.onChanged.addListener(async (delta) => {
           .catch((err) => finish(id, "failed", "التحميل وقف قبل ما يخلص", "interrupted", 0, "retry: " + (err && err.message ? err.message : String(err))));
         return;
       }
-      finish(id, "failed", "التحميل وقف قبل ما يخلص", "interrupted", 0, "download " + reason);
+      // The browser's own reason, in his words. A download that dies at zero bytes is the state he actually hits, and
+      // a card that says nothing at all is worse than one that says it does not know.
+      const got = Number(st.received || 0);
+      const whyAr = /USER_CANCELED/i.test(reason) ? "التحميل اتلغى"
+        : /SERVER_FORBIDDEN|SERVER_UNAUTHORIZED/i.test(reason) ? "السيرفر رفض الطلب"
+        : /NETWORK_/i.test(reason) ? "الشبكة قطعت"
+        : /FILE_/i.test(reason) ? "مش قادر يكتب الملف على الجهاز"
+        : /CRASH/i.test(reason) ? "المتصفح وقع أثناء التحميل"
+        : "التحميل وقف";
+      const howMuch = got > 0 ? " بعد ما نزل " + Math.round(got / 1024) + " ك.ب" : " من غير ما ينزل أي بايت";
+      finish(id, "failed", whyAr + howMuch + ". جرّب تاني.", "interrupted", 0, "download " + reason + " bytes=" + got);
     }
   }
   if (delta.bytesReceived && delta.bytesReceived.current) {
