@@ -517,9 +517,15 @@ function handOverByNavigation(id, url, note) {
         // download only to stop watching, so a download that started and then died at zero bytes raised an event
         // nobody was listening for, and the card stayed on «بندوّر على اللينك…» forever. That is the state he hits.
         try { byDownload.set(seen.id, id); } catch { /* nothing to register */ }
-        state(id, { downloadId: seen.id, tabId: 0 });
-        stop();
-        try { await chrome.tabs.remove(tab.id); } catch { /* already gone */ }
+        state(id, { downloadId: seen.id });
+        // Closing the tab is what ends a download that never got going, so the tab stays until the browser has actually
+        // taken bytes for it. Until then the watch keeps running: a download that exists with zero bytes is not yet a
+        // download, and the tab that carries it is the thing keeping it alive.
+        if (Number(seen.bytesReceived || 0) > 0 || seen.state === "complete") {
+          state(id, { tabId: 0 });
+          stop();
+          try { await chrome.tabs.remove(tab.id); } catch { /* already gone */ }
+        }
         return;
       }
       if (committedAt && Date.now() - committedAt > 4000) {
@@ -711,10 +717,9 @@ chrome.downloads.onCreated.addListener(async (item) => {
   verdicts.delete(id);
   if (told) told({ ok: true, id: item.id });
   byDownload.set(item.id, id);
-  if (st.ephemeral && st.tabId) {
-    chrome.tabs.remove(st.tabId).catch(() => {});
-    state(id, { tabId: 0 });
-  }
+  // The tab is deliberately NOT closed here any more. Closing the tab that started a navigation-download is the most
+  // common way to end up with a cancelled download at zero bytes in Chrome, and this ran within milliseconds of the
+  // item appearing - before a single byte had arrived. The watcher closes it once the download has taken bytes.
 });
 
 // Nothing here names a download or moves it: it lands where the browser puts downloads, under the name the server
