@@ -1660,8 +1660,50 @@ try {
                 $f = Join-Path $OutDir 'host-page.html'
                 try { Set-Content -Path $f -Value $html -Encoding utf8; Say ("PROOF host-html url={0} bytes={1} file={2}" -f $u, $html.Length, $f) } catch { }
             } else { Say 'PROOF host-html none' }
+            # The shape of the page we landed on, for whoever writes the next press: every pressable thing with the
+            # selector that reaches it, its own text, and where it goes - plus anything that counts down. Read only.
+            $shapeJs = @'
+(() => {
+  const out = [];
+  const path = (e) => {
+    const bits = [];
+    let n = e;
+    for (let d = 0; n && n.nodeType === 1 && d < 4; d++) {
+      let s = n.tagName.toLowerCase();
+      if (n.id) s += '#' + n.id;
+      else if (n.className && typeof n.className === 'string') {
+        const c = n.className.trim().split(/\s+/).slice(0, 2).join('.');
+        if (c) s += '.' + c;
+      }
+      bits.unshift(s);
+      n = n.parentElement;
+    }
+    return bits.join(' > ');
+  };
+  const here = location.host;
+  for (const e of document.querySelectorAll('a[href], button, [onclick], [role=button]')) {
+    const t = (e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    const href = e.getAttribute('href') || '';
+    const r = e.getBoundingClientRect();
+    if (r.width < 6 || r.height < 6) continue;
+    let host = '';
+    try { host = href ? new URL(href, location.href).host : ''; } catch (e2) { host = ''; }
+    out.push('PRESS | ' + path(e) + ' | ' + t + ' | href=' + href.slice(0, 90) + ' | host=' + (host || here) + ' | external=' + (host && host !== here ? 'yes' : 'no'));
+    if (out.length > 40) break;
+  }
+  const counting = [];
+  for (const e of document.querySelectorAll('body *')) {
+    if (e.children.length) continue;
+    const t = (e.textContent || '').trim();
+    if (!/^\d{1,3}$/.test(t) && !/\d{1,3}\s*(s|sec|ثانية|ثواني)/i.test(t)) continue;
+    counting.push(path(e) + ' | ' + t.slice(0, 20));
+    if (counting.length > 8) break;
+  }
+  return out.concat(counting.map((c) => 'COUNT | ' + c)).join(' ;; ');
+})()
+'@
             $shapes = ''
-            try { $shapes = Invoke-CdpEval $ws "(() => { const out = []; for (const e of document.querySelectorAll('a[href], button, [onclick], span, div')) { const t = (e.textContent || '').trim(); if (!t || t.length > 40) continue; if (!/تحميل|download|اضغط|هنا|ثانية|انتظر|^\d{1,2}$/i.test(t)) continue; out.push(e.tagName.toLowerCase() + ' | ' + t.slice(0, 30) + ' | ' + (e.getAttribute('href') || '').slice(0, 70)); if (out.length > 25) break; } return out.join(' ;; '); })()" } catch { $shapes = '' }
+            try { $shapes = Invoke-CdpEval $ws $shapeJs } catch { $shapes = '' }
             if ($shapes) { foreach ($ln in ($shapes -split ' ;; ')) { Say ("PROOF host-shape {0}" -f $ln) } } else { Say 'PROOF host-shape none' }
         }
         Phase 'echo' {
