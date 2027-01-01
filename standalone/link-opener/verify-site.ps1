@@ -1590,7 +1590,11 @@ try {
     }
     $pageUrl = Get-PageUrl $ws
     Say "PROOF site page=$pageUrl mark=$mark cards-tried=$tried"
-    Say ("PROOF site download-href={0}" -f (Invoke-CdpEval $ws "(() => { const a = document.querySelector('a[href*=\"/download/\"]'); return a ? a.href : ''; })()"))
+    # The selector is built from a JS string with single quotes and a backslash-free path, because PowerShell's
+    # double-quoted string does not treat \" as an escape: it passes the backslash through and the selector becomes
+    # invalid, the evaluate throws, and the line reads empty - which looks exactly like "the page has no link".
+    Say ("PROOF site download-href={0}" -f (Invoke-CdpEval $ws "(() => { const a = document.querySelector('a[href*=download]'); return a ? a.href : ''; })()"))
+    Say ("PROOF site content-script={0}" -f (Invoke-CdpEval $ws "(() => { try { return (document.getElementById('downseed-note') ? 'note' : 'no-note') + ' body-children=' + document.body.children.length; } catch (e) { return 'error:' + e.message; } })()"))
     Say ("PROOF site mark-state {0}" -f (Invoke-CdpEval $ws "(() => { const m = document.querySelector('.ds-mark'); if (!m) return 'exists=0 visible=0 rect=-'; const r = m.getBoundingClientRect(); const st = getComputedStyle(m); const vis = (r.width > 0 && r.height > 0 && st.visibility !== 'hidden' && st.display !== 'none') ? 1 : 0; return 'exists=1 visible=' + vis + ' rect=' + Math.round(r.x) + ',' + Math.round(r.y) + ',' + Math.round(r.width) + ',' + Math.round(r.height); })()"))
     if ($mark) { $script:markOk = $true } else {
         Save-Page $ws 'site-page'
