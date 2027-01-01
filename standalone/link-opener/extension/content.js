@@ -409,6 +409,14 @@
       const button = row.querySelector(".ds-go");
       const state = row.querySelector(".ds-state");
       button.addEventListener("click", async () => {
+        // Whether the click that reached this handler carried user activation. A real press does; a scripted one does
+        // not, and that difference is the one thing that decides whether a download manager treats the request as
+        // something a person asked for. Recorded on the row so a proof can read it instead of assuming it.
+        try {
+          const act = !!(navigator.userActivation && navigator.userActivation.isActive);
+          row.dataset.userActive = act ? "yes" : "no";
+          if (panel) panel.dataset.userActive = act ? "yes" : "no";
+        } catch { /* no activation API here: the row will say unknown */ }
         // A quality whose servers are all somebody else's has nothing to resolve: the same press opens that server in
         // a tab, and the card says so before it happens.
         if (button.dataset.open) {
