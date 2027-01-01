@@ -46,6 +46,9 @@ jobs:
           pwsh -NoProfile -ExecutionPolicy Bypass -File verify-load.ps1 -Zip $zip -OutDir proof
 
       - name: Load the same zip in Chrome, with no Downseed app on the machine
+        # Always: the Edge load failing used to skip this step entirely, which is how Chrome came to have no proof of
+        # 2.1.2 at all - the run that loaded 2.1.2 in Edge refused one save in three, so this step never ran.
+        if: always()
         shell: pwsh
         working-directory: standalone/link-opener
         run: |

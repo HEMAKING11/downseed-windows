@@ -296,7 +296,12 @@ async function run(id) {
       range: res.headers.get("content-range") || "",
     };
   } catch (err) {
-    finish(id, "failed", "the host did not answer: " + (err && err.message ? err.message : String(err)), "no-answer");
+    // The request itself failed. That is not a verdict about the file, and it is not a reason to refuse him: the
+    // browser can still try the address the way it tries any other download, which is the ordinary route.
+    const said = "السيرفر مردش رد واضح، فاللينك راح للمتصفح كتحميل عادي.";
+    const handed = await handOverByNavigation(id, st.url, said);
+    if (handed && handed.ok) return handed;
+    finish(id, "failed", "السيرفر مردش رد واضح، واللينك مش راضي يتحمل في المتصفح.", "no-answer", 0, "fetch: " + (err && err.message ? err.message : String(err)));
     return { ok: false, why: "no-answer" };
   } finally {
     try { ctrl.abort(); } catch { /* already done */ }
@@ -307,8 +312,7 @@ async function run(id) {
   const looksLikePage =
     head.type.includes("html") ||
     head.type.includes("xml") ||
-    head.type.startsWith("text/") ||
-    (head.type === "" && head.disposition === "");
+    head.type.startsWith("text/");
 
   if (!answered || looksLikePage) {
     // The exact old defect, refused here and nowhere near the download manager: an answer that is a page is never
@@ -318,6 +322,13 @@ async function run(id) {
       : "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت";
     finish(id, "refused", why, answered ? "page" : "status", head.status);
     return { ok: false, why: answered ? "page" : "status", status: head.status };
+  }
+
+  // The request came back but told us nothing: no content type, no disposition. That is not a page and it is not a
+  // file - it is a request that failed quietly, which is exactly what a fixture that aborted a connection produced
+  // when this branch called it a page. He gets the ordinary route instead of a verdict the probe cannot support.
+  if (!head.type && !head.disposition) {
+    return await handOverByNavigation(id, head.url, "السيرفر مردش رد واضح، فاللينك راح للمتصفح كتحميل عادي.");
   }
 
   // A redirect that landed elsewhere needs its own rule: the referer is attached per address.
@@ -463,7 +474,7 @@ async function run(id) {
 // download, or the moment it commits a page instead. What the download manager does with it after that is not
 // something this extension can see, so the card says that instead of printing a state it cannot observe.
 const HANDED_MESSAGE = "اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده.";
-function handOverByNavigation(id, url) {
+function handOverByNavigation(id, url, note) {
   return (async () => {
     let tab = null;
     try { tab = await chrome.tabs.create({ url: url, active: false }); } catch { tab = null; }
@@ -471,7 +482,7 @@ function handOverByNavigation(id, url) {
       finish(id, "failed", "المتصفح رفض يفتح اللينك كتحميل.", "tab", 0);
       return { ok: false, why: "tab" };
     }
-    state(id, { tabId: tab.id, phase: "downloading", handed: true, message: HANDED_MESSAGE });
+    state(id, { tabId: tab.id, phase: "downloading", handed: true, message: note || HANDED_MESSAGE });
     const started = Date.now();
     let committedAt = 0;
     // A tab that commits a document at the file's own address is a tab showing a page: the browser renders what the

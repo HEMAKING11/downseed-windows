@@ -1289,7 +1289,21 @@ try {
         try { Test-PageIsNotADelivery -PageWs $sws -PageUrl $epUrl } catch { Say ("PROOF pageproof error={0}" -f (($_.Exception.Message) -replace '[\r\n]+', ' ')) }
         # A second press either saves a real file or refuses a page - what it must never do is save a page under a
         # film's name, or disturb the first download. Both outcomes are correct; only those two are.
-        $secondSaid = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
+        # The page proof above opens and closes its own tab, and the socket this row was opened with is not always the
+        # socket that is still alive when it returns: the dead address answers 500 to every reconnect, and the read
+        # below used to throw there and kill a row whose downloads were both alive and growing. The tab is found again
+        # by its address first, and a read that still fails says so instead of ending the row.
+        try {
+            $live = @(Get-Targets | Where-Object { $_.type -eq 'page' -and ([string]$_.url -match 'myseed') })
+            if ($live.Count -gt 0) {
+                $pick = $live | Where-Object { [string]$_.id -eq [string]$seriesTabId } | Select-Object -First 1
+                if (-not $pick) { $pick = $live[0] }
+                if ($pick -and $pick.webSocketDebuggerUrl) { $sws = [string]$pick.webSocketDebuggerUrl }
+            }
+        } catch { }
+        $secondSaid = ''
+        try { $secondSaid = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))" }
+        catch { Say ("PROOF series second-press states=unreadable " + (($_.Exception.Message) -replace '[\r\n]+', ' ')) }
         $savedPages = @()
         try {
             $all = Worker-Eval "chrome.downloads.search({}).then(d => JSON.stringify(d.map(x => x.filename || '')))" | ConvertFrom-Json
