@@ -102,6 +102,16 @@ function Get-CdpSocket([string]$wsUrl) {
     throw "could not open a devtools socket to $wsUrl after 3 attempts"
 }
 
+# A socket the harness has lost faith in is thrown away rather than reused: a call that timed out may have left a reply
+# unread in the pipe, and every question asked on that pipe afterwards waits behind it. Reopening is cheap; a row that
+# waits on a socket nobody will ever answer is not.
+function Drop-CdpSocket([string]$wsUrl) {
+    $ws = $null
+    if ($script:CdpSockets.ContainsKey($wsUrl)) { $ws = $script:CdpSockets[$wsUrl] }
+    try { if ($ws) { $ws.Dispose() } } catch { }
+    $script:CdpSockets.Remove($wsUrl)
+}
+
 function Invoke-Cdp([string]$wsUrl, [string]$method, [hashtable]$params) {
     # Two attempts on two sockets. The browser closes a target's socket when that tab goes away - the film's tab is
     # closed on purpose between the film half and the series half - and the next call then dies inside GetResult with
@@ -135,15 +145,13 @@ function Invoke-Cdp([string]$wsUrl, [string]$method, [hashtable]$params) {
         }
         catch {
             Say ("PROOF cdp socket lost during {0} attempt={1} {2}" -f $method, $attempt, (($_.Exception.Message) -replace '[\r\n]+', ' '))
-            try { $ws.Dispose() } catch { }
-            $script:CdpSockets.Remove($wsUrl)
+            Drop-CdpSocket $wsUrl
             if ($attempt -eq 2) { throw }
             Start-Sleep -Milliseconds 300
             continue
         }
         # A socket that was already open and then goes quiet is dead: drop it so the second attempt reconnects.
-        try { $ws.Dispose() } catch { }
-        $script:CdpSockets.Remove($wsUrl)
+        Drop-CdpSocket $wsUrl
         if ($attempt -eq 2) { throw "no answer to $method" }
     }
     throw "no answer to $method"
@@ -163,6 +171,14 @@ function Invoke-CdpEval([string]$wsUrl, [string]$expression) {
         return $null
     }
     if ($answer.result -and $answer.result.result) { return $answer.result.result.value }
+    # The call came back but carried nothing to read - the shape every empty inject had. Say it out loud, and let go of
+    # the socket so the next question is asked on a fresh one instead of behind whatever was left unread.
+    $ro = $null
+    if ($answer -and $answer.result) { $ro = $answer.result.result }
+    if ($ro -and ($ro.subtype -eq 'promise' -or ($ro.type -eq 'object' -and -not $ro.value))) {
+        Say ("PROOF eval no-value type={0} subtype={1} raw={2}" -f ([string]$ro.type), ([string]$ro.subtype), ((($ro | ConvertTo-Json -Depth 5 -Compress)) -replace '[\r\n]+', ' '))
+        Drop-CdpSocket $wsUrl
+    }
     return $null
 }
 
