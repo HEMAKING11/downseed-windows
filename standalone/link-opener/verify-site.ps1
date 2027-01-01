@@ -358,7 +358,7 @@ function Test-DownloadReferer() {
 # a refusal page saved as an episode: a file to the browser, a page to a person. The probe still sees the real file, so
 # the product's own numbers are in play. Then the row reads three things: what the card says, whether the entry is still
 # in the downloads list, and whether anything was left on disk.
-function Test-PageIsNotADelivery([string]$PageWs) {
+function Test-PageIsNotADelivery([string]$PageWs, [string]$PageUrl) {
     $liar = 'https://httpbin.org/response-headers?Content-Type=application/octet-stream&Content-Disposition=attachment%3B%20filename%3Dep.mp4'
     $liarJson = (ConvertTo-Json -Compress -InputObject $liar)
     $inject = @"
@@ -390,6 +390,28 @@ function Test-PageIsNotADelivery([string]$PageWs) {
         } catch { $pressed = "unreadable: " + (($_.Exception.Message) -replace '[\r\n]+', ' ') }
     }
     if (-not $pressTargets.Count) { $pressed = "no-live-tab" }
+    if ($pressed -notlike 'pressed*' -and $PageUrl) {
+        # The browser stops accepting devtools connections to a page it has just restored - every address in its own
+        # list answers 500 - so a press that has to happen now is made on a tab the harness opens itself: the same
+        # episode page, a fresh target, the same panel and the same handoff. Without this the proof reads a handoff
+        # from an earlier press and says nothing about the guard.
+        $fresh = $null
+        try { $fresh = Invoke-RestMethod -Uri ("http://127.0.0.1:$Port/json/new?" + [uri]::EscapeUriString($PageUrl)) -Method Put -TimeoutSec 10 } catch { $fresh = $null }
+        if ($fresh -and $fresh.webSocketDebuggerUrl) {
+            $fws = [string]$fresh.webSocketDebuggerUrl
+            for ($k = 0; $k -lt 20; $k++) {
+                Start-Sleep -Milliseconds 700
+                try {
+                    $pressed = Invoke-CdpEval $fws "(() => { const rows = [...document.querySelectorAll('.ds-row')]; for (let i = rows.length - 1; i >= 0; i--) { const b = rows[i].querySelector('.ds-go'); if (b && !b.disabled) { b.click(); return 'pressed ' + (((rows[i].querySelector('.ds-q b') || {}).textContent) || ''); } } return 'no-button'; })()"
+                } catch { $pressed = "unreadable: " + (($_.Exception.Message) -replace '[\r\n]+', ' ') }
+                if ($pressed -like 'pressed*') { break }
+            }
+            Say ("PROOF pageproof fresh-tab={0} press={1}" -f ([string]$fresh.id), $pressed)
+            try { $null = Invoke-RestMethod -Uri ("http://127.0.0.1:$Port/json/close/" + [string]$fresh.id) -TimeoutSec 5 } catch { }
+        } else {
+            Say "PROOF pageproof fresh-tab=unavailable"
+        }
+    }
     Say ("PROOF pageproof press={0}" -f $pressed)
     Start-Sleep -Seconds 14
     $read = @"
@@ -1110,7 +1132,7 @@ try {
         }
         if ($grewA) { $script:seriesKeptOk = $true }
         # The page-saved-as-a-file proof, provoked on purpose after the ordinary checks so it cannot disturb them.
-        try { Test-PageIsNotADelivery -PageWs $sws } catch { Say ("PROOF pageproof error={0}" -f (($_.Exception.Message) -replace '[\r\n]+', ' ')) }
+        try { Test-PageIsNotADelivery -PageWs $sws -PageUrl $epUrl } catch { Say ("PROOF pageproof error={0}" -f (($_.Exception.Message) -replace '[\r\n]+', ' ')) }
         # A second press either saves a real file or refuses a page - what it must never do is save a page under a
         # film's name, or disturb the first download. Both outcomes are correct; only those two are.
         $secondSaid = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
