@@ -497,6 +497,8 @@ function Test-DownloadReferer() {
 # with a slow body - and the extension closes the tab that started it, which is the suspected killer. Twelve seconds
 # later the row reads the download's own state and bytes and the card, so the answer is a fact and not a theory.
 function Test-SlowBody([string]$PanelWs) {
+    $awake = Wake-Worker
+    if (-not $awake) { Say 'PROOF worker awake=no (the rule cannot be injected; the press will take the real route)' }
     $port = 9453
     $job = Start-Job -ArgumentList $port -ScriptBlock {
         param($p)
@@ -578,6 +580,8 @@ function Test-SlowBody([string]$PanelWs) {
 }
 
 function Test-GuardCatchesPage([string]$PanelWs) {
+    $awake = Wake-Worker
+    if (-not $awake) { Say 'PROOF worker awake=no (the rule cannot be injected; the press will take the real route)' }
     $port = 9452
     $job = Start-Job -ArgumentList $port -ScriptBlock {
         param($p)
@@ -649,6 +653,8 @@ function Test-GuardCatchesPage([string]$PanelWs) {
 }
 
 function Test-CardTruth([string]$PanelWs) {
+    $awake = Wake-Worker
+    if (-not $awake) { Say 'PROOF worker awake=no (the rule cannot be injected; the press will take the real route)' }
     # A hand-over that produces nothing at all is the one path no row has ever taken: every press in every row ends in
     # a download, so the branch that decides what to say when none arrives has never been exercised. This makes one on
     # purpose, through the press a person actually makes: the file host is pointed at a socket that accepts the
@@ -866,13 +872,21 @@ function Get-Worker() {
     if ($cands.Count -eq 0) { return $null }
     if ($want) {
         foreach ($c in $cands) {
-            try { if ((Invoke-CdpEval $c.webSocketDebuggerUrl 'chrome.runtime.getManifest().name') -eq $want) { return $c } } catch { }
+            try {
+                if ((Invoke-CdpEval $c.webSocketDebuggerUrl 'chrome.runtime.getManifest().name') -eq $want) {
+                    if (-not $script:extId) { try { $script:extId = ([string]$c.url -replace '^chrome-extension://([^/]+)/.*$', '$1') } catch { } }
+                    return $c
+                }
+            } catch { }
         }
     }
     # Nothing answered with our name. One candidate is the extension whose worker is asleep or mid-restart, and the old
     # behaviour of taking it is kept; more than one is the case this check exists for, and guessing there is what
     # printed "no download" over a download.
-    if ($cands.Count -eq 1) { return $cands[0] }
+    if ($cands.Count -eq 1) {
+        if (-not $script:extId) { try { $script:extId = ([string]$cands[0].url -replace '^chrome-extension://([^/]+)/.*$', '$1') } catch { } }
+        return $cands[0]
+    }
     Say ("PROOF worker ambiguous candidates={0} wanted={1}" -f (($cands | ForEach-Object { $_.url }) -join ', '), $want)
     return $null
 }
@@ -884,6 +898,27 @@ function Worker-Eval([string]$expr) {
         try { return (Invoke-CdpEval $w.webSocketDebuggerUrl $expr) } catch { Start-Sleep -Milliseconds 500 }
     }
     return $null
+}
+
+# An MV3 worker is shut down after about thirty seconds of quiet. Two of the proofs below need to run code in it, and by
+# the time they run it can be asleep - which is why the first attempts at both printed an empty inject and proved
+# nothing. Opening one of the extension's own pages starts it again, and the browser can open that page without the
+# worker's help: the debugging endpoint takes a URL.
+function Wake-Worker() {
+    if (Get-Worker) { return $true }
+    $opened = $null
+    if ($script:extId) {
+        try {
+            $opened = Invoke-RestMethod -Uri ("http://127.0.0.1:$Port/json/new?" + [uri]::EscapeUriString("chrome-extension://$($script:extId)/popup.html")) -Method Put -TimeoutSec 10
+        } catch { $opened = $null }
+    }
+    for ($i = 0; $i -lt 24; $i++) {
+        if (Get-Worker) { break }
+        Start-Sleep -Milliseconds 500
+    }
+    # The tab that woke it is closed again, so the row's tab counts stay honest.
+    if ($opened -and $opened.id) { try { $null = Invoke-RestMethod -Uri ("http://127.0.0.1:$Port/json/close/" + $opened.id) -TimeoutSec 5 } catch { } }
+    return [bool](Get-Worker)
 }
 
 function Save-NoPanel([string]$ws, [string]$label) {
@@ -935,6 +970,7 @@ $seriesDownloadOk = $false
 $seriesKeptOk = $false
 $script:twoOk = $false
 $script:pageGuardOk = $false
+$script:extId = ''
 $script:nodlOk = $false
 $script:cardWireOk = $false
 $cardOk = $false
