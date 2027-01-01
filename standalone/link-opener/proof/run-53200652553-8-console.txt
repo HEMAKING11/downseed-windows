@@ -1,0 +1,51 @@
+PROOF runtime ps=7.6.11 clr=10.0.16 os=Microsoft Windows NT 10.0.26100.0
+PROOF zip name=downseed-link-opener-2.1.16.zip bytes=58278 sha256=8e7b44a5d0e4a38ab8fafbdb690918e9c3a97e254cde06e80cf3786a721004ff entries=15 extension-name=Downseed Link Opener
+PROOF app installed=no processes=0
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=8596 downloads=D:\a\_temp\link-opener-site-dl-dd3166f0da2046e0bcaecf38150ad772
+PROOF worker url=chrome-extension://obkfibckpehkoepklgfpmfpeellpocfi/background.js name=Downseed Link Opener
+PROOF downloads set=D:\a\_temp\link-opener-site-dl-dd3166f0da2046e0bcaecf38150ad772 by=browser
+PROOF header-probe {"ruleBeforeFetch":1,"fetchReferer":"https://myseed.sbs/","ruleAfterFetch":1}
+PROOF header-probe-fetch-referer https://myseed.sbs/
+PROOF dlprobe httpbin {"ruleId":999001,"asked":"https://httpbin.org/headers","steps":["rule-added"],"ruleBefore":1,"id":1,"ruleAfter":1,"state":"complete","bytes":414,"finalUrl":"https://httpbin.org/headers","askedUrl":"https://httpbin.org/headers","file":"D:\\a\\_temp\\link-opener-site-dl-dd3166f0da2046e0bcaecf38150ad772\\headers.json","redirected":false}
+PROOF dlprobe-result httpbin state=complete bytes=414 error= redirected=no rule-before=1 rule-after=1
+PROOF dlprobe-address httpbin asked=https://httpbin.org/headers final=https://httpbin.org/headers
+PROOF header-probe-body {   "headers": {     "Accept-Encoding": "gzip, deflate, br, zstd",     "Accept-Language": "en-US,en;q=0.9",     "Host": "httpbin.org",     "Priority": "u=4, i",     "Sec-Fetch-Dest": "empty",     "Sec-Fetch-Mode": "navigate",     "Sec-Fetch-Site": "cross-site",     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"   } } 
+PROOF header-probe-download-referer absent
+PROOF activation worker-nav body={"url":"https://httpbin.org/headers","has":false,"body":"{\n  \"headers\": {\n    \"Accept\": \"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7\",\n    \"Accept-Encoding\": \"gzip, deflate, br, zstd\",\n    \"Accept-Language\": \"en-US,en;q=0.9\",\n    \"Host\": \"httpbin.org\",\n    \"Priority\": \"u=0, i\",\n    \"Sec-Ch-Ua\": \"\\\"Microsoft Edge\\\";v=\\\"159\\\", \\\"Not/A)Brand\\\";v=\\\"8\\\", \\\"Chromium\\\";v=\\\"159\\\"\",\n    \"Sec-Ch-Ua-Mobile\": \"?0\",\n    \"Sec-Ch-Ua-Platform\": \"\\\"Windows\\\"\",\n    \"Sec-Fetch-Dest\": \"document\",\n    \"Sec-Fetch-Mode\": \"navigate\",\n    \"Sec-Fetch-Site\": \"none\",\n    \"Upgrade-Insecure-Requests\": \"1\",\n    \"User-Agent\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ("}
+PROOF activation worker-nav sec-fetch-user=no
+PROOF activation script-click sec-fetch-user=no landed=yes
+PROOF activation script-click body={"url":"https://httpbin.org/headers","has":false,"body":"{\n  \"headers\": {\n    \"Accept\": \"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7\",\n    \"Accept-Encoding\": \"gzip, deflate, br, zstd\",\n    \"Accept-Language\": \"en-US,en;q=0.9\",\n    \"Host\": \"httpbin.org\",\n    \"Priority\": \"u=0, i\",\n    \"Sec-Ch-Ua\": \"\\\"Microsoft Edge\\\";v=\\\"159\\\", \\\"Not/A)Brand\\\";v=\\\"8\\\", \\\"Chromium\\\";v=\\\"159\\\"\",\n    \"Sec-Ch-Ua-Mobile\": \"?0\",\n    \"Sec-Ch-Ua-Platform\": \"\\\"Windows\\\"\",\n    \"Sec-Fetch-Dest\": \"document\",\n    \"Sec-Fetch-Mode\": \"navigate\",\n    \"Sec-Fetch-Site\": \"cross-site\",\n    \"Upgrade-Insecure-Requests\": \"1\",\n    \"User-Agent\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/53"}
+PROOF activation mouse-click sec-fetch-user=yes landed=yes
+PROOF activation mouse-click body={"url":"https://httpbin.org/headers","has":true,"body":"{\n  \"headers\": {\n    \"Accept\": \"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7\",\n    \"Accept-Encoding\": \"gzip, deflate, br, zstd\",\n    \"Accept-Language\": \"en-US,en;q=0.9\",\n    \"Host\": \"httpbin.org\",\n    \"Priority\": \"u=0, i\",\n    \"Sec-Ch-Ua\": \"\\\"Microsoft Edge\\\";v=\\\"159\\\", \\\"Not/A)Brand\\\";v=\\\"8\\\", \\\"Chromium\\\";v=\\\"159\\\"\",\n    \"Sec-Ch-Ua-Mobile\": \"?0\",\n    \"Sec-Ch-Ua-Platform\": \"\\\"Windows\\\"\",\n    \"Sec-Fetch-Dest\": \"document\",\n    \"Sec-Fetch-Mode\": \"navigate\",\n    \"Sec-Fetch-Site\": \"cross-site\",\n    \"Sec-Fetch-User\": \"?1\",\n    \"Upgrade-Insecure-Requests\": \"1\",\n    \"User-Agent\": \"Mozilla/5.0 (Windows NT 10.0"}
+PROOF predicate case=1 want=refuse got=refuse why=name ok=yes
+PROOF predicate case=2 want=refuse got=refuse why=type ok=yes
+PROOF predicate case=3 want=refuse got=refuse why=size ok=yes
+PROOF predicate case=4 want=pass got=pass why=none ok=yes
+PROOF predicate case=5 want=pass got=pass why=none ok=yes
+PROOF predicate case=6 want=pass got=pass why=none ok=yes
+PROOF predicate case=7 want=pass got=pass why=none ok=yes
+PROOF predicate case=8 want=pass got=pass why=none ok=yes
+PROOF predicate all=yes
+PROOF site domain=https://myseed.sbs/
+PROOF site search=https://myseed.sbs/find/?word=%D9%81%D9%8A%D9%84%D9%85&type=movies cards=24
+PROOF site no-panel url=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-games-we-play-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
+PROOF no-panel capture=D:\a\_temp\runs-53200652553\run-8\no-panel-film-1.txt
+PROOF site no-panel url=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-paket-santet-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
+PROOF no-panel capture=D:\a\_temp\runs-53200652553\run-8\no-panel-film-2.txt
+PROOF site no-panel url=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-christmas-zombie-apocalypse-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
+PROOF no-panel capture=D:\a\_temp\runs-53200652553\run-8\no-panel-film-3.txt
+PROOF site no-panel url=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-avengers-doomsday-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
+PROOF no-panel capture=D:\a\_temp\runs-53200652553\run-8\no-panel-film-4.txt
+PROOF site page=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-avengers-doomsday-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ mark= cards-tried=4
+PROOF site download-href=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-avengers-doomsday-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/
+PROOF site content-script=no-note body-children=36
+PROOF site mark-state exists=0 visible=0 rect=-
+PROOF frame site-page path=D:\a\_temp\runs-53200652553\run-8\frame-site-page.png bytes=480890
+PROOF: FAIL error=the extension's mark did not appear on any of the 4 search results it opened
+PROOF: at at <ScriptBlock>, D:\a\downseed-windows\downseed-windows\standalone\link-opener\verify-site.ps1: line 1601
+PROOF result domain=yes mark=no qualities=no resolved=no download=no kept-after-close=no
+PROOF result series mark=no episode-qualities=no episode-list=no picked=no download=no kept-after-close=no two-at-once=no card=no page-kept=no tabs-restored=no page-proof=no
+PROOF result page-guard=no
+PROOF result referer-maintab referer=no
+PROOF result no-download card=no tab=no wire=no
+PROOF: FAIL - see the lines above for which fact did not hold
