@@ -847,7 +847,10 @@ try {
         $sTab = Get-PageUrl $sws
         $sRows = Invoke-CdpEval $sws "document.querySelectorAll('.ds-row').length"
         $sRowsPicked = Invoke-CdpEval $sws "document.querySelectorAll('.ds-row:not(.ds-ep-row)').length"
-        $sCardOk = ($sCard -match 'اتسلم للمتصفح')
+        # Two honest outcomes on this path: the download route's «اتسلم للمتصفح», and the navigation hand-over's
+        # «راح للمتصفح كتحميل عادي», which says what the extension can actually see. A card that says either is right;
+        # a card that says delivered while nothing was handed over is not.
+        $sCardOk = ($sCard -match 'اتسلم للمتصفح' -or $sCard -match 'راح للمتصفح')
         $sTabOk = ($sTab -eq $epUrl)
         $sRowsOk = ([int]$sRows -gt 0)
         Say "PROOF series card-after-press=$sCard tab=$sTab rows=$sRows picked-rows=$sRowsPicked expected-tab=$epUrl"

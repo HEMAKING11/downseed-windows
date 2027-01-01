@@ -474,7 +474,9 @@
             const why = String((reply && reply.why) || "handoff");
             throw new Error(why === "status" ? "status:" + ((reply && reply.status) || "") : why);
           }
-          setState(state, "اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات.");
+          // The worker's own words when it handed the address over by navigation: that card must not claim a
+          // delivery the extension cannot see, so the message travels with the reply instead of being invented here.
+          setState(state, (reply && reply.message) || "اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات.");
           button.textContent = "تم";
           button.disabled = true;
           return;

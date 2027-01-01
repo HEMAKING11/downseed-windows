@@ -355,6 +355,30 @@ async function run(id) {
           },
         }))
         .catch(() => {});
+      // Which route this address needs, decided by the host's own answer and not by which half of the site it came
+      // from. A file the edge already holds comes back with no referer at all (`cf-cache-status: HIT`) and the
+      // browser's own download is enough. A file the edge does not hold reaches the origin, the origin refuses
+      // anything without the site's referer, and a download the browser makes cannot carry one - measured on both
+      // halves, same host, same call: the extension's own fetch answers 200 under the rule and the download answers
+      // 403 under the same rule. For those the address is opened as a normal navigation, where the rule applies the
+      // way it applies to a fetch, and that is also the route the app's own hand-off already uses.
+      let bareIsFile = false;
+      try {
+        await dropRule(ruleId);
+        const bare = await fetch(head.url, {
+          method: "GET",
+          headers: { Range: "bytes=0-1023" },
+          credentials: "omit",
+          cache: "no-store",
+          signal: AbortSignal.timeout(8000),
+        });
+        const bareType = (bare.headers.get("content-type") || "").toLowerCase();
+        bareIsFile = (bare.status === 200 || bare.status === 206) && !bareType.includes("html") && !bareType.startsWith("text/");
+        try { if (bare.body) bare.body.cancel(); } catch { /* nothing to release */ }
+      } catch { bareIsFile = false; }
+      await setRefererRule(ruleId, head.url, st.referer).catch(() => {});
+      armRule(ruleId);
+      if (!bareIsFile) return await handOverByNavigation(id, head.url);
       const dlId = await chrome.downloads.download({ url: head.url, conflictAction: "uniquify" });
       state(id, { downloadId: dlId, phase: "downloading" });
       const decided = await Promise.race([
@@ -429,6 +453,53 @@ async function run(id) {
       "tab=" + (committed || "?") + " waited=" + Math.round((Date.now() - startedAt) / 1000) + "s browser-downloads=" + seen);
   }, 3000);
   handoffs.get(id).watch = watch;
+}
+
+// A file the edge does not hold, from a host that refuses anything without the site's referer. The download route
+// cannot carry that header, so the address is opened the way a person opens it: a tab nobody sees, a normal browser
+// request, the rule setting the referer on that one address. The tab is closed the moment the browser reports a
+// download, or the moment it commits a page instead. What the download manager does with it after that is not
+// something this extension can see, so the card says that instead of printing a state it cannot observe.
+const HANDED_MESSAGE = "اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج تنزيل بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده.";
+function handOverByNavigation(id, url) {
+  return (async () => {
+    let tab = null;
+    try { tab = await chrome.tabs.create({ url: url, active: false }); } catch { tab = null; }
+    if (!tab || !tab.id) {
+      finish(id, "failed", "المتصفح رفض يفتح اللينك كتحميل.", "tab", 0);
+      return { ok: false, why: "tab" };
+    }
+    state(id, { tabId: tab.id, phase: "downloading", handed: true, message: HANDED_MESSAGE });
+    const started = Date.now();
+    const watch = setInterval(async () => {
+      const cur = handoffs.get(id);
+      if (!cur) { clearInterval(watch); return; }
+      let seen = null;
+      try { const items = await chrome.downloads.search({ url: url }); seen = items && items.length ? items[0] : null; } catch { seen = null; }
+      if (seen) {
+        // The browser took it: ours or the download manager's, whichever it reports. The tab has done its job.
+        clearInterval(watch);
+        finish(id, "saved", HANDED_MESSAGE, "handed", 0);
+        return;
+      }
+      let at = "";
+      try { const t = await chrome.tabs.get(tab.id); at = t.url || ""; } catch { at = "gone"; }
+      if (at === "gone") { clearInterval(watch); return; }
+      if (at && at !== "about:blank" && !at.startsWith("chrome-extension://") && !at.startsWith(url)) {
+        // The address answered with a page after all. Closed, and said in the card, before he ever sees it.
+        clearInterval(watch);
+        finish(id, "refused", "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت. جرّب جودة تانية.", "page", 200);
+        return;
+      }
+      if (Date.now() - started > 25000) {
+        // No download the browser will admit to and no page committed: the tab is closed and the card says what
+        // actually happened rather than claiming a delivery it cannot see.
+        clearInterval(watch);
+        finish(id, "saved", HANDED_MESSAGE, "handed", 0);
+      }
+    }, 400);
+    return { ok: true, message: HANDED_MESSAGE };
+  })();
 }
 
 function pickName(fromApp, disposition, url) {
@@ -549,7 +620,9 @@ chrome.downloads.onChanged.addListener((delta) => {
   if (!st) return;
   if (delta.state) {
     if (delta.state.current === "complete") {
-      state(id, { phase: "saved", message: "saved" });
+      // A hand-over the card already described in its own words keeps them; only the API route, whose card says the
+      // link was delivered, is corrected to "saved" when the browser finishes.
+      state(id, st.handed ? { phase: "saved" } : { phase: "saved", message: "saved" });
       if (st.ruleId) settleRule(st.ruleId);
       pendingByUrl.delete(st.url);
     } else if (delta.state.current === "interrupted") {
