@@ -1,16 +1,16 @@
 # Downseed Link Opener - standalone load proof
-run 2027-01-01 08:46:17 on runnervm8z2it
+run 2027-01-01 09:00:19 on runnervm8z2it
 
-PROOF zip name=downseed-link-opener-2.1.0.zip bytes=50116 sha256=63a1d696633813d735bb551733210668dd0546f53fabe107692ac510fd6b23a2 entries=15
-PROOF zip extracted=D:\a\_temp\link-opener-from-zip-cf5700cd9b48429d96578d1dae63af44 files=15 source=zip
+PROOF zip name=downseed-link-opener-2.1.0.zip bytes=50116 sha256=64b024c4cf8a32bfadde38e97c435c606c78caf3fbbef9d9b311f03eb9604905 entries=15
+PROOF zip extracted=D:\a\_temp\link-opener-from-zip-ce74d8c1465d49428b59dd9f76a47b1b files=15 source=zip
 PROOF app installed=no checked=C:\Users\runneradmin\AppData\Local\Programs\Downseed;C:\Program Files\Downseed;C:\Program Files (x86)\Downseed processes=0
-PROOF browser=C:\Program Files\Google\Chrome\Application\chrome.exe pid=7644 profile=D:\a\_temp\link-opener-profile-e4dd9006b6b54426bbd522aba807cfe6 downloads=D:\a\_temp\link-opener-dl-cc42f7087cc34ab9820906b7c4b221df
-PROOF chrome loadUnpacked answer={"id":"dnobpacfkdmimleiafmhbmikedgiohfg"}
-PROOF worker url=chrome-extension://dnobpacfkdmimleiafmhbmikedgiohfg/background.js state=running name=Downseed Link Opener
-PROOF worker-eval id=dnobpacfkdmimleiafmhbmikedgiohfg manifest-name=Downseed Link Opener manifest-version=2.1.0 loaded-manifest=1483 bytes, version 2.1.0 storage={}
-PROOF frame opened popup tab=1276596305 by=the extension itself
-PROOF frame load path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\chrome\frame-load.png bytes=135843 tab=chrome-extension://dnobpacfkdmimleiafmhbmikedgiohfg/popup.html
-PROOF downloads set=D:\a\_temp\link-opener-dl-cc42f7087cc34ab9820906b7c4b221df by=browser
+PROOF browser=C:\Program Files\Google\Chrome\Application\chrome.exe pid=2724 profile=D:\a\_temp\link-opener-profile-4b5350ad05af4d4392cd1344f90cde0d downloads=D:\a\_temp\link-opener-dl-9b0e93e6eb2e41ce86e8eed10db2f0e4
+PROOF chrome loadUnpacked answer={"id":"cpjgkgacdeeopglkfapopkclpmkfmlkj"}
+PROOF worker url=chrome-extension://cpjgkgacdeeopglkfapopkclpmkfmlkj/background.js state=running name=Downseed Link Opener
+PROOF worker-eval id=cpjgkgacdeeopglkfapopkclpmkfmlkj manifest-name=Downseed Link Opener manifest-version=2.1.0 loaded-manifest=1483 bytes, version 2.1.0 storage={}
+PROOF frame opened popup tab=1870034892 by=the extension itself
+PROOF frame load path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\chrome\frame-load.png bytes=135843 tab=chrome-extension://cpjgkgacdeeopglkfapopkclpmkfmlkj/popup.html
+PROOF downloads set=D:\a\_temp\link-opener-dl-9b0e93e6eb2e41ce86e8eed10db2f0e4 by=browser
 PROOF fixture listening=127.0.0.1:8099 serves=file.mp4 1048576 bytes and verify.html as text/html
 PROOF save attempt=1 link=http://127.0.0.1:8099/file.mp4?__downseed=eyJ2IjoxLCJyIjoiaHR0cHM6Ly9teXNlZWQudHYvIiwibiI6ImZpeHR1cmUtZmlsZS5tcDQifQ
 PROOF save attempt=1 result=saved file=fixture-file (3).mp4 bytes=1048576 played=no dir=C:\Users\runneradmin\Downloads
@@ -25,6 +25,7 @@ PROOF fixture GET /file.mp4 range=bytes=0-9 referer=none -> 206 Partial Content 
 PROOF fixture FIXTURE error Exception calling "Write" with "3" argument(s): "Unable to write data to the transport connection: An established connection was aborted by the software in your host machine.."
 PROOF fixture FIXTURE error Exception calling "Write" with "3" argument(s): "Unable to write data to the transport connection: An established connection was aborted by the software in your host machine.."
 PROOF fixture GET /file.mp4 range=bytes=0-1023 referer=https://myseed.tv/ -> 206 Partial Content video/mp4 1024 bytes
+PROOF fixture FIXTURE idle-connection dropped (no request on it)
 PROOF fixture GET /file.mp4 range=none referer=https://myseed.tv/ -> 200 OK video/mp4 1048576 bytes
 PROOF fixture FIXTURE idle-connection dropped (no request on it)
 PROOF fixture FIXTURE idle-connection dropped (no request on it)
@@ -34,9 +35,9 @@ PROOF fixture FIXTURE idle-connection dropped (no request on it)
 PROOF fixture FIXTURE idle-connection dropped (no request on it)
 PROOF fixture GET /file.mp4 range=bytes=0-1023 referer=https://myseed.tv/ -> 206 Partial Content video/mp4 1024 bytes
 PROOF fixture GET /file.mp4 range=none referer=https://myseed.tv/ -> 200 OK video/mp4 1048576 bytes
-PROOF frame handoff path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\chrome\frame-handoff.png bytes=125844 tab=chrome-extension://dnobpacfkdmimleiafmhbmikedgiohfg/handoff.html#933008242
+PROOF frame handoff path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\chrome\frame-handoff.png bytes=125844 tab=chrome-extension://cpjgkgacdeeopglkfapopkclpmkfmlkj/handoff.html#941429942
 PROOF html link=http://127.0.0.1:8099/verify.html?__downseed=eyJ2IjoxLCJyIjoiaHR0cHM6Ly9teXNlZWQudHYvIiwibiI6InZlcmlmeS5tcDQifQ answer=text/html
-PROOF html saved=no files-before=0 files-after=0 storage={"lastProblem":{"at":1798793216735,"detail":"","message":"السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت","url":"http://127.0.0.1:8099/verify.html"}}
+PROOF html saved=no files-before=0 files-after=0 storage={"lastProblem":{"at":1798794058704,"detail":"","message":"السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت","url":"http://127.0.0.1:8099/verify.html"}}
 PROOF foreign page=http://127.0.0.1:8099/dl-fixture.html mark=1
 PROOF foreign where=التحميل المباشر · Downseed qualities=[{"q":"تحميل 1080p","size":"1.20 GB · 2 سيرفرات"}]
 PROOF foreign press=pressed label=افتح message=مفيش سيرفر مباشر للجودة دي. الزرار بيفتح السيرفر اللي شايلها.
