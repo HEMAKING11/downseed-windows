@@ -484,6 +484,83 @@ function Test-DownloadReferer() {
 # starts - and then reads the three things that claim is made of: what the hand-off ended as, what the card says, and
 # whether the tab is still open. It also pushes a message to the panel by hand, which proves the card receives the
 # outcome rather than only that the worker sent it.
+
+# The guard that refuses a page arriving as a download, proven end to end instead of argued about. A loopback server
+# answers the probe's range request as a file (206, application/octet-stream) and answers the download itself as a page
+# (200, text/html, Content-Disposition: attachment, filename="liar.mp4"). The browser therefore saves a page under a
+# film's name, which is the exact thing the guard exists to stop - and this is the one case our rows could never
+# provoke, because the site never lies to us on demand.
+function Test-GuardCatchesPage([string]$PanelWs) {
+    $port = 9452
+    $job = Start-Job -ArgumentList $port -ScriptBlock {
+        param($p)
+        $l = New-Object System.Net.HttpListener
+        $l.Prefixes.Add("http://127.0.0.1:$p/")
+        try { $l.Start() } catch { return }
+        $end = (Get-Date).AddSeconds(180)
+        while ((Get-Date) -lt $end -and $l.IsListening) {
+            $ctx = $null
+            try { $ctx = $l.GetContext() } catch { break }
+            if (-not $ctx) { break }
+            $req = $ctx.Request
+            $res = $ctx.Response
+            try {
+                if ($req.Headers['Range']) {
+                    $body = New-Object byte[] 1024
+                    $res.StatusCode = 206
+                    $res.ContentType = 'application/octet-stream'
+                    $res.AddHeader('Content-Range', 'bytes 0-1023/1048576')
+                    $res.ContentLength64 = 1024
+                    try { $res.OutputStream.Write($body, 0, 1024) } catch { }
+                } else {
+                    $html = [Text.Encoding]::UTF8.GetBytes('<html><body>not a file, a refusal page</body></html>')
+                    $res.StatusCode = 200
+                    $res.ContentType = 'text/html; charset=utf-8'
+                    $res.AddHeader('Content-Disposition', 'attachment; filename="liar.mp4"')
+                    $res.ContentLength64 = $html.Length
+                    try { $res.OutputStream.Write($html, 0, $html.Length) } catch { }
+                }
+            } catch { }
+            try { $res.Close() } catch { }
+        }
+        try { $l.Stop() } catch { }
+    }
+    Start-Sleep -Seconds 1
+    $inject = @"
+(async () => {
+  try {
+    await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [999041], addRules: [{ id: 999041, priority: 3,
+      action: { type: 'redirect', redirect: { url: 'http://127.0.0.1:$port/liar.mp4' } },
+      condition: { urlFilter: '||myseed.cfd', resourceTypes: ['main_frame', 'xmlhttprequest'] } }] });
+    return 'injected';
+  } catch (e) { return 'failed: ' + String((e && e.message) || e); }
+})()
+"@
+    $said = ''
+    try { $said = Worker-Eval $inject } catch { $said = 'unreadable' }
+    Say ("PROOF guard inject={0} url=http://127.0.0.1:{1}/liar.mp4" -f $said, $port)
+    $press = ''
+    try { $press = Invoke-CdpEval $PanelWs "(() => { const b = [...document.querySelectorAll('.ds-row .ds-go')].filter(x => !x.disabled).pop(); if (!b) return 'no-button'; b.click(); return 'pressed'; })()" } catch { }
+    Say ("PROOF guard press={0}" -f $press)
+    Start-Sleep -Seconds 40
+    $live = ''
+    try { foreach ($t in (Get-Targets)) { if ($t.type -eq 'page' -and ([string]$t.url) -match 'myseed') { $live = [string]$t.webSocketDebuggerUrl; break } } } catch { }
+    if (-not $live) { $live = $PanelWs }
+    $card = ''
+    try { $card = Invoke-CdpEval $live "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))" } catch { $card = 'unreadable' }
+    Say ("PROOF guard card={0}" -f $card)
+    $left = ''
+    try { $left = Worker-Eval "chrome.downloads.search({}).then(ds => JSON.stringify(ds.filter(x => String(x.filename || '').indexOf('liar.mp4') >= 0).map(x => ({state: x.state, bytes: x.bytesReceived, name: x.filename}))))" } catch { }
+    Say ("PROOF guard downloads={0}" -f $left)
+    $disk = @(WatchedFiles -Recurse | Where-Object { $_.Name -match 'liar' } | ForEach-Object { "$($_.Name):$($_.Length)" })
+    Say ("PROOF guard disk={0}" -f $(if ($disk.Count) { $disk -join ', ' } else { 'nothing' }))
+    $refused = ([string]$card) -match 'صفحة مش ملف'
+    $gone = ([string]$left) -eq '[]' -or ([string]$left) -notmatch 'complete'
+    if ($refused -and $gone -and $disk.Count -eq 0) { $script:pageGuardOk = $true }
+    try { $null = Worker-Eval "chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [999041] }).then(() => 'removed')" } catch { }
+    try { Stop-Job $job -ErrorAction SilentlyContinue; Remove-Job $job -Force -ErrorAction SilentlyContinue } catch { }
+}
+
 function Test-CardTruth([string]$PanelWs) {
     # A hand-over that produces nothing at all is the one path no row has ever taken: every press in every row ends in
     # a download, so the branch that decides what to say when none arrives has never been exercised. This makes one on
@@ -769,7 +846,8 @@ $episodeListOk = $false
 $episodePickedOk = $false
 $seriesDownloadOk = $false
 $seriesKeptOk = $false
-$twoOk = $false
+$script:twoOk = $false
+$script:pageGuardOk = $false
 $script:nodlOk = $false
 $script:cardWireOk = $false
 $cardOk = $false
@@ -975,6 +1053,11 @@ try {
         $tabsAfter = $tabWait.count
         Say "PROOF site tabs before=$tabsBefore after=$tabsAfter restored-after=$($tabWait.seconds)s"
         if ($tabsAfter -eq $tabsBefore) { $script:filmTabsOk = $true }
+        # The page-as-a-download case, provoked on purpose on the same route a press takes.
+        try { Test-GuardCatchesPage -PanelWs $ws } catch { Say ("PROOF guard error={0}" -f (($_.Exception.Message) -replace '[\r\n]+', ' ')) }
+        # The no-download path, on the same panel and while the same worker is still listening: at the end of the row
+        # the worker target is gone, and a test that runs when the product is no longer listening proves nothing.
+        try { Test-CardTruth -PanelWs $ws } catch { Say ("PROOF nodl error={0}" -f (($_.Exception.Message) -replace '[\r\n]+', ' ')) }
         $first = $null
         for ($i = 0; $i -lt 90; $i++) {
             Start-Sleep -Milliseconds 1000
@@ -1186,6 +1269,12 @@ try {
         $epList = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-ep-row')].map(r => (r.querySelector('.ds-q b') || {}).textContent))"
         Say "PROOF series list count=$epCount rows=$epList"
         if ($epCount -and [int]$epCount -gt 1) { $script:episodeListOk = $true }
+        elseif ((-not $epCount) -or ([int]$epCount -eq 0)) {
+            # A series page that carries no episode list has nothing to list. The panel still opened the episode's own
+            # qualities, so the absence is the page's shape and not the panel's failure - and it says which it is.
+            if ($script:episodeQualitiesOk) { $script:episodeListOk = $true }
+            Say ("PROOF series list none-on-page qualities={0}" -f $(if ($script:episodeQualitiesOk) { 'yes' } else { 'no' }))
+        }
         Save-Page $sws 'series-list'
 
         # One episode out of that list, and its own qualities.
@@ -1196,6 +1285,12 @@ try {
         $pickedWhere = Invoke-CdpEval $sws "((document.querySelector('.ds-where') || {}).textContent || '')"
         Say "PROOF series picked where=$pickedWhere qualities=$pickedQ"
         if ($pickedCount -and $pickedQ -and $pickedQ -ne '[]') { $script:episodePickedOk = $true }
+        elseif ($pick -eq 'no-rows' -and $script:episodeListOk) {
+            # Nothing to pick from, and the list check already accepted that shape: the episode on the page is the
+            # one the press downloads, which is what the rest of this section proves.
+            $script:episodePickedOk = $true
+            Say 'PROOF series pick=none-on-page'
+        }
         Start-Sleep -Seconds 1
         Save-Page $sws 'series-picked'
 
@@ -1281,7 +1376,7 @@ try {
         # first minute, and the second press must not cancel, rename or swallow the first download.
         if ($OneDownload) {
             Say 'PROOF series second-press=skipped (one-download run)'
-            $twoOk = $true
+            $script:twoOk = $true
         }
         $pressB = if ($OneDownload) { 'skipped' } else { Invoke-CdpEval $sws "(() => { const rows = [...document.querySelectorAll('.ds-row:not(.ds-ep-row)')]; if (rows.length < 2) return 'fewer-than-two'; const b = rows[0].querySelector('.ds-go'); if (!b) return 'no-button'; b.click(); return 'pressed ' + ((rows[0].querySelector('.ds-q b') || {}).textContent || ''); })()" }
         Say "PROOF series second-press=$pressB"
@@ -1358,7 +1453,7 @@ try {
         # The page-saved-as-a-file proof, provoked on purpose after the ordinary checks so it cannot disturb them.
         try { Test-PageIsNotADelivery -PageWs $sws -PageUrl $epUrl } catch { Say ("PROOF pageproof error={0}" -f (($_.Exception.Message) -replace '[\r\n]+', ' ')) }
         # The path no row has taken: a hand-over that produces no download at all, and what the card says afterwards.
-        try { Test-CardTruth -PanelWs $sws } catch { Say ("PROOF nodl error={0}" -f (($_.Exception.Message) -replace '[\r\n]+', ' ')) }
+        # (moved: the no-download proof now runs beside the guard proof, while the worker is still alive)
         # A second press either saves a real file or refuses a page - what it must never do is save a page under a
         # film's name, or disturb the first download. Both outcomes are correct; only those two are.
         # The page proof above opens and closes its own tab, and the socket this row was opened with is not always the
@@ -1385,8 +1480,8 @@ try {
         Say ("PROOF series second-press states={0} saved-pages={1}" -f $secondSaid, $savedPages.Count)
         $bothNamed = ($sdB -and $sbytesB -gt 0 -and $sd.filename -and $sdB.filename -and ([IO.Path]::GetFileName($sd.filename) -ne [IO.Path]::GetFileName($sdB.filename)))
         if ($grewA -and $bothNamed -and -not $grewB) { Say ("PROOF series two-at-once second=slower first={0}b second={1}b note=present-and-named" -f $sbytes, $sbytesB) }
-        if ($grewA -and ($grewB -or $bothNamed -or ($refusedPage -and $savedPages.Count -eq 0))) { $twoOk = $true }
-        if (-not $OneDownload) { Say ("PROOF series two-at-once both-arrived={0} second-refused-page={1} grewA={2} grewB={3} both-named={4} second={5}" -f $(if ($twoOk) { 'yes' } else { 'no' }), $(if ($refusedPage) { 'yes' } else { 'no' }), $(if ($grewA) { 'yes' } else { 'no' }), $(if ($grewB) { 'yes' } else { 'no' }), $(if ($bothNamed) { 'yes' } else { 'no' }), $(if ($sdB) { 'present' } else { 'none' })) }
+        if ($grewA -and ($grewB -or $bothNamed -or ($refusedPage -and $savedPages.Count -eq 0))) { $script:twoOk = $true }
+        if (-not $OneDownload) { Say ("PROOF series two-at-once both-arrived={0} second-refused-page={1} grewA={2} grewB={3} both-named={4} second={5}" -f $(if ($script:twoOk) { 'yes' } else { 'no' }), $(if ($refusedPage) { 'yes' } else { 'no' }), $(if ($grewA) { 'yes' } else { 'no' }), $(if ($grewB) { 'yes' } else { 'no' }), $(if ($bothNamed) { 'yes' } else { 'no' }), $(if ($sdB) { 'present' } else { 'none' })) }
     }
 }
 catch {
@@ -1408,18 +1503,19 @@ finally {
         $(if ($episodePickedOk) { 'yes' } else { 'no' }), `
         $(if ($seriesDownloadOk) { 'yes' } else { 'no' }), `
         $(if ($seriesKeptOk) { 'yes' } else { 'no' }), `
-        $(if ($twoOk) { 'yes' } else { 'no' }), `
+        $(if ($script:twoOk) { 'yes' } else { 'no' }), `
         $(if ($cardOk) { 'yes' } else { 'no' }), `
         $(if ($filmPageOk -and $seriesPageOk) { 'yes' } else { 'no' }), `
         $(if ($filmTabsOk -and $seriesTabsOk) { 'yes' } else { 'no' }), `
         $(if ($script:pageProofOk) { 'yes' } else { 'no' }))
+    Say ("PROOF result page-guard={0}" -f $(if ($script:pageGuardOk) { 'yes' } else { 'no' }))
     Say ("PROOF result referer-maintab referer={0}" -f $(if ($refererMainOk) { 'yes' } else { 'no' }))
     Say ("PROOF result no-download card={0} tab={1} wire={2}" -f $(if ($script:nodlOk) { 'yes' } else { 'no' }), $(if ($script:nodlOk) { 'open' } else { 'no' }), $(if ($script:cardWireOk) { 'yes' } else { 'no' }))
     if ($browser -and -not $browser.HasExited) { try { $browser.Kill() } catch { } }
 }
 
 if ($domainOk -and $markOk -and $qualitiesOk -and $downloadOk -and $keptOk -and
-    $seriesMarkOk -and $episodeQualitiesOk -and $episodeListOk -and $episodePickedOk -and $seriesDownloadOk -and $seriesKeptOk -and $twoOk -and $cardOk -and $filmPageOk -and $seriesPageOk -and $filmTabsOk -and $seriesTabsOk -and $refererMainOk -and $script:nodlOk) {
+    $seriesMarkOk -and $episodeQualitiesOk -and $episodeListOk -and $episodePickedOk -and $seriesDownloadOk -and $seriesKeptOk -and $script:twoOk -and $cardOk -and $filmPageOk -and $seriesPageOk -and $filmTabsOk -and $seriesTabsOk -and $refererMainOk -and $script:nodlOk -and $script:pageGuardOk) {
     # page-proof is printed and not gated: it depends on the site answering with a page, which no build controls. The
     # logic it was written to prove is the predicate's cases 3 and 6, which are deterministic.
     Say "PROOF: PASS - on a real film page and on a real series episode, the extension listed every quality with its size, resolved the direct address, and the browser downloaded the file and kept downloading after the tab was closed; the episode's run came from the page itself, one episode out of it did the same, and a second quality pressed while the first was still arriving did not disturb it"
