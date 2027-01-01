@@ -351,6 +351,69 @@ function Test-DownloadReferer() {
     }
 }
 
+# The one failure that must never reach a person: a page saved under the file's name. It cannot be provoked by asking
+# the site politely - the same address answers the probe with a file and only a different request would answer with a
+# page - so the row provokes it on purpose and then asks the product what it did. A rule redirects the navigation to an
+# address that answers `application/octet-stream` with an HTML body and an attachment name, which is the exact shape of
+# a refusal page saved as an episode: a file to the browser, a page to a person. The probe still sees the real file, so
+# the product's own numbers are in play. Then the row reads three things: what the card says, whether the entry is still
+# in the downloads list, and whether anything was left on disk.
+function Test-PageIsNotADelivery([string]$PageWs) {
+    $liar = 'https://httpbin.org/response-headers?Content-Type=application/octet-stream&Content-Disposition=attachment%3B%20filename%3Dep.mp4'
+    $liarJson = (ConvertTo-Json -Compress -InputObject $liar)
+    $inject = @"
+(async () => {
+  try {
+    await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [999021], addRules: [{ id: 999021, priority: 3,
+      action: { type: 'redirect', redirect: { url: $liarJson } },
+      condition: { urlFilter: '||myseed.cfd', resourceTypes: ['main_frame'] } }] });
+    return 'injected';
+  } catch (e) { return 'failed: ' + String((e && e.message) || e); }
+})()
+"@
+    $said = ""
+    try { $said = Worker-Eval $inject } catch { $said = "unreadable: " + (($_.Exception.Message) -replace '[\r\n]+', ' ') }
+    Say ("PROOF pageproof inject={0}" -f $said)
+    if ($said -ne 'injected') { return }
+    $pressed = ""
+    try { $pressed = Invoke-CdpEval $PageWs "(() => { const rows = [...document.querySelectorAll('.ds-row')]; for (let i = rows.length - 1; i >= 0; i--) { const b = rows[i].querySelector('.ds-go'); if (b && !b.disabled) { b.click(); return 'pressed ' + (((rows[i].querySelector('.ds-q b') || {}).textContent) || ''); } } return 'no-button'; })()" } catch { $pressed = "unreadable" }
+    Say ("PROOF pageproof press={0}" -f $pressed)
+    Start-Sleep -Seconds 14
+    $read = @"
+(async () => {
+  const out = {};
+  try {
+    const all = await chrome.storage.session.get(null);
+    const keys = Object.keys(all).filter((k) => k.indexOf('handoff:') === 0).sort();
+    const last = keys.length ? all[keys[keys.length - 1]] : null;
+    out.handoff = last ? { phase: last.phase, message: last.message, reason: last.reason || '', detail: last.detail || '', url: last.url || '' } : null;
+  } catch (e) { out.handoff = 'unreadable'; }
+  try { out.downloads = (await chrome.downloads.search({})).map((x) => ({ state: x.state, name: x.filename || '', bytes: x.bytesReceived, total: x.totalBytes, mime: x.mime || '', url: (x.url || '').slice(0, 80) })); }
+  catch (e) { out.downloads = 'unreadable'; }
+  try { await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [999021] }); out.removed = true; } catch (e) { out.removed = false; }
+  return JSON.stringify(out);
+})()
+"@
+    $raw = ""
+    try { $raw = Worker-Eval $read } catch { $raw = "" }
+    Say ("PROOF pageproof read={0}" -f $raw)
+    $info = $null
+    try { $info = $raw | ConvertFrom-Json } catch { $info = $null }
+    if ($info -and $info.handoff) {
+        $card = [string]$info.handoff.message
+        $refused = ($info.handoff.phase -eq 'refused')
+        Say ("PROOF pageproof card={0} phase={1} detail={2}" -f $(if ($refused) { 'refused' } else { $info.handoff.phase }), $info.handoff.phase, $info.handoff.detail)
+        $left = @($info.downloads | Where-Object { $_.name -match 'ep\.mp4' -or $_.url -match 'httpbin' })
+        Say ("PROOF pageproof entries-left={0}" -f $left.Count)
+        $disk = @()
+        try { $disk = @(Get-ChildItem -Path $dl -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^ep\.mp4' -or $_.Name -match 'ep\.mp4\.crdownload' }) } catch { }
+        Say ("PROOF pageproof disk-left={0} {1}" -f $disk.Count, (($disk | ForEach-Object { $_.Name + ':' + $_.Length }) -join ','))
+        if ($refused -and $left.Count -eq 0 -and $disk.Count -eq 0) { $script:pageProofOk = $true }
+    } else {
+        Say "PROOF pageproof read=unusable"
+    }
+}
+
 function Get-PageUrl([string]$wsUrl) {
     $u = ""
     try { $u = [string](Invoke-CdpEval $wsUrl "location.href") } catch { $u = "" }
@@ -981,6 +1044,8 @@ try {
             $null = Invoke-DownloadProbe -Address $surl -Rid 999005 -FileName 'ds-series-probe.bin' -Label 'series'
         }
         if ($grewA) { $script:seriesKeptOk = $true }
+        # The page-saved-as-a-file proof, provoked on purpose after the ordinary checks so it cannot disturb them.
+        try { Test-PageIsNotADelivery -PageWs $sws } catch { Say ("PROOF pageproof error={0}" -f (($_.Exception.Message) -replace '[\r\n]+', ' ')) }
         # A second press either saves a real file or refuses a page - what it must never do is save a page under a
         # film's name, or disturb the first download. Both outcomes are correct; only those two are.
         $secondSaid = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
@@ -993,6 +1058,57 @@ try {
         Say ("PROOF series second-press states={0} saved-pages={1}" -f $secondSaid, $savedPages.Count)
         if ($grewA -and ($grewB -or ($refusedPage -and $savedPages.Count -eq 0))) { $script:twoOk = $true }
         if (-not $OneDownload) { Say ("PROOF series two-at-once both-arrived={0} second-refused-page={1}" -f $(if ($twoOk) { 'yes' } else { 'no' }), $(if ($refusedPage) { 'yes' } else { 'no' })) }
+    # -----------------------------------------------------------------------------------------------------------
+    # The referer, on the request the browser itself makes.
+    #
+    # Every referer proof so far was taken from a fetch inside the extension, which is not the request a tab makes. A
+    # rule that is right and a browser that drops it on a main_frame request look the same from inside the worker, so
+    # this asks the other side: a tab is opened at httpbin's own header echo with a rule that sets the referer, and the
+    # document that tab is showing is read back over CDP.
+    try {
+        $rid = 999010
+        $open = Worker-Eval @"
+(async () => {
+  const rid = $rid;
+  try {
+    await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [rid], addRules: [{ id: rid, priority: 1,
+      action: { type: 'modifyHeaders', requestHeaders: [{ header: 'referer', operation: 'set', value: 'https://myseed.sbs/' }] },
+      condition: { urlFilter: '|https://httpbin.org/headers|', resourceTypes: ['main_frame'] } }] });
+  } catch (e) { return JSON.stringify({ ok: false, why: String((e && e.message) || e) }); }
+  try { const t = await chrome.tabs.create({ url: 'https://httpbin.org/headers', active: false }); return JSON.stringify({ ok: true, tabId: t.id }); }
+  catch (e) { return JSON.stringify({ ok: false, why: String((e && e.message) || e) }); }
+})()
+"@
+        Say ("PROOF referer-maintab open={0}" -f $open)
+        $openInfo = $null
+        try { $openInfo = $open | ConvertFrom-Json } catch { $openInfo = $null }
+        $mtws = $null
+        $mtbody = ""
+        for ($i = 0; $i -lt 12; $i++) {
+            Start-Sleep -Milliseconds 1000
+            foreach ($t in (Get-Targets)) { if ($t.url -like '*httpbin.org/headers*') { $mtws = [string]$t.webSocketDebuggerUrl } }
+            if ($mtws) {
+                try { $mtbody = [string](Invoke-CdpEval $mtws "document.body.innerText") } catch { $mtbody = "" }
+                if ($mtbody -and $mtbody -match 'Referer') { break }
+            }
+        }
+        $ref = "no-document"
+        if ($mtbody) {
+            $ref = "absent"
+            try {
+                $doc = $mtbody | ConvertFrom-Json
+                if ($doc.headers.Referer) { $ref = [string]$doc.headers.Referer }
+            } catch { $ref = "unreadable" }
+            $flat = ($mtbody -replace '[\r\n]+', ' ')
+            Say ("PROOF referer-maintab body={0}" -f $flat.Substring(0, [Math]::Min(300, $flat.Length)))
+        }
+        Say ("PROOF referer-maintab referer={0}" -f $ref)
+        if ($ref -like '*myseed.sbs*') { $refererMainOk = $true }
+        try { $null = Worker-Eval ("chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [" + $rid + "] }).then(() => 'rule-removed')") } catch { }
+        if ($openInfo -and $openInfo.tabId) { try { $null = Worker-Eval ("chrome.tabs.remove(" + [int]$openInfo.tabId + ").then(() => 'tab-closed')") } catch { } }
+    } catch {
+        Say ("PROOF referer-maintab error={0}" -f ($_.Exception.Message -replace '[\r\n]+', ' '))
+    }
     }
 }
 catch {
@@ -1007,7 +1123,7 @@ finally {
         $(if ($resolvedOk) { 'yes' } else { 'no' }), `
         $(if ($downloadOk) { 'yes' } else { 'no' }), `
         $(if ($keptOk) { 'yes' } else { 'no' }))
-    Say ("PROOF result series mark={0} episode-qualities={1} episode-list={2} picked={3} download={4} kept-after-close={5} two-at-once={6} card={7} page-kept={8} tabs-restored={9}" -f `
+    Say ("PROOF result series mark={0} episode-qualities={1} episode-list={2} picked={3} download={4} kept-after-close={5} two-at-once={6} card={7} page-kept={8} tabs-restored={9} page-proof={10}" -f `
         $(if ($seriesMarkOk) { 'yes' } else { 'no' }), `
         $(if ($episodeQualitiesOk) { 'yes' } else { 'no' }), `
         $(if ($episodeListOk) { 'yes' } else { 'no' }), `
@@ -1017,12 +1133,14 @@ finally {
         $(if ($twoOk) { 'yes' } else { 'no' }), `
         $(if ($cardOk) { 'yes' } else { 'no' }), `
         $(if ($filmPageOk -and $seriesPageOk) { 'yes' } else { 'no' }), `
-        $(if ($filmTabsOk -and $seriesTabsOk) { 'yes' } else { 'no' }))
+        $(if ($filmTabsOk -and $seriesTabsOk) { 'yes' } else { 'no' }), `
+        $(if ($script:pageProofOk) { 'yes' } else { 'no' }))
+    Say ("PROOF result referer-maintab referer={0}" -f $(if ($refererMainOk) { 'yes' } else { 'no' }))
     if ($browser -and -not $browser.HasExited) { try { $browser.Kill() } catch { } }
 }
 
 if ($domainOk -and $markOk -and $qualitiesOk -and $downloadOk -and $keptOk -and
-    $seriesMarkOk -and $episodeQualitiesOk -and $episodeListOk -and $episodePickedOk -and $seriesDownloadOk -and $seriesKeptOk -and $twoOk -and $cardOk -and $filmPageOk -and $seriesPageOk -and $filmTabsOk -and $seriesTabsOk) {
+    $seriesMarkOk -and $episodeQualitiesOk -and $episodeListOk -and $episodePickedOk -and $seriesDownloadOk -and $seriesKeptOk -and $twoOk -and $cardOk -and $filmPageOk -and $seriesPageOk -and $filmTabsOk -and $seriesTabsOk -and $refererMainOk -and $script:pageProofOk) {
     Say "PROOF: PASS - on a real film page and on a real series episode, the extension listed every quality with its size, resolved the direct address, and the browser downloaded the file and kept downloading after the tab was closed; the episode's run came from the page itself, one episode out of it did the same, and a second quality pressed while the first was still arriving did not disturb it"
     exit 0
 }
