@@ -490,6 +490,85 @@ function Test-DownloadReferer() {
 # (200, text/html, Content-Disposition: attachment, filename="liar.mp4"). The browser therefore saves a page under a
 # film's name, which is the exact thing the guard exists to stop - and this is the one case our rows could never
 # provoke, because the site never lies to us on demand.
+
+# A download that is in flight and then dies, which is the state his machine reports: cancelled, zero bytes. A loopback
+# server answers the probe's range request as a file (206, octet-stream) and then answers the download with headers and
+# a 4 MB length, writes 64 KB, sleeps three seconds and finishes. The browser therefore has a real download in flight
+# with a slow body - and the extension closes the tab that started it, which is the suspected killer. Twelve seconds
+# later the row reads the download's own state and bytes and the card, so the answer is a fact and not a theory.
+function Test-SlowBody([string]$PanelWs) {
+    $port = 9453
+    $job = Start-Job -ArgumentList $port -ScriptBlock {
+        param($p)
+        $l = New-Object System.Net.HttpListener
+        $l.Prefixes.Add("http://127.0.0.1:$p/")
+        try { $l.Start() } catch { return }
+        $end = (Get-Date).AddSeconds(200)
+        while ((Get-Date) -lt $end -and $l.IsListening) {
+            $ctx = $null
+            try { $ctx = $l.GetContext() } catch { break }
+            if (-not $ctx) { break }
+            $req = $ctx.Request
+            $res = $ctx.Response
+            try {
+                if ($req.Headers['Range']) {
+                    $body = New-Object byte[] 1024
+                    $res.StatusCode = 206
+                    $res.ContentType = 'application/octet-stream'
+                    $res.AddHeader('Content-Range', 'bytes 0-1023/4194304')
+                    $res.ContentLength64 = 1024
+                    try { $res.OutputStream.Write($body, 0, 1024) } catch { }
+                } else {
+                    $res.StatusCode = 200
+                    $res.ContentType = 'application/octet-stream'
+                    $res.AddHeader('Content-Disposition', 'attachment; filename="slow.bin"')
+                    $res.ContentLength64 = 4194304
+                    $chunk = New-Object byte[] 65536
+                    try {
+                        $res.OutputStream.Write($chunk, 0, 65536)
+                        $res.OutputStream.Flush()
+                        Start-Sleep -Seconds 3
+                        for ($i = 0; $i -lt 63; $i++) { $res.OutputStream.Write($chunk, 0, 65536) }
+                    } catch { }
+                }
+            } catch { }
+            try { $res.Close() } catch { }
+        }
+        try { $l.Stop() } catch { }
+    }
+    Start-Sleep -Seconds 1
+    $inject = @"
+(async () => {
+  try {
+    await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [999051], addRules: [{ id: 999051, priority: 3,
+      action: { type: 'redirect', redirect: { url: 'http://127.0.0.1:$port/slow.bin' } },
+      condition: { urlFilter: '||myseed.cfd', resourceTypes: ['main_frame', 'xmlhttprequest'] } }] });
+    return 'injected';
+  } catch (e) { return 'failed: ' + String((e && e.message) || e); }
+})()
+"@
+    $said = ''
+    try { $said = Worker-Eval $inject } catch { $said = 'unreadable' }
+    Say ("PROOF cancel inject={0} url=http://127.0.0.1:{1}/slow.bin" -f $said, $port)
+    $press = ''
+    try { $press = Invoke-CdpEval $PanelWs "(() => { const b = [...document.querySelectorAll('.ds-row .ds-go')].filter(x => !x.disabled).pop(); if (!b) return 'no-button'; b.click(); return 'pressed'; })()" } catch { }
+    Say ("PROOF cancel press={0}" -f $press)
+    Start-Sleep -Seconds 12
+    $snap = ''
+    try { $snap = Worker-Eval "chrome.downloads.search({}).then(ds => JSON.stringify(ds.filter(x => String(x.filename || '').indexOf('slow.bin') >= 0).map(x => ({id: x.id, state: x.state, bytes: x.bytesReceived, total: x.totalBytes, err: (x.error || '')}))))" } catch { }
+    Say ("PROOF cancel download={0}" -f $snap)
+    $live = ''
+    try { foreach ($t in (Get-Targets)) { if ($t.type -eq 'page' -and ([string]$t.url) -match 'myseed') { $live = [string]$t.webSocketDebuggerUrl; break } } } catch { }
+    if (-not $live) { $live = $PanelWs }
+    $card = ''
+    try { $card = Invoke-CdpEval $live "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))" } catch { $card = 'unreadable' }
+    Say ("PROOF cancel card={0}" -f $card)
+    $disk = @(WatchedFiles -Recurse | Where-Object { $_.Name -match 'slow' } | ForEach-Object { "$($_.Name):$($_.Length)" })
+    Say ("PROOF cancel disk={0}" -f $(if ($disk.Count) { $disk -join ', ' } else { 'nothing' }))
+    try { $null = Worker-Eval "chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [999051] }).then(() => 'removed')" } catch { }
+    try { Stop-Job $job -ErrorAction SilentlyContinue; Remove-Job $job -Force -ErrorAction SilentlyContinue } catch { }
+}
+
 function Test-GuardCatchesPage([string]$PanelWs) {
     $port = 9452
     $job = Start-Job -ArgumentList $port -ScriptBlock {
@@ -1115,6 +1194,7 @@ try {
         # first attempt at these two printed empty inject lines and proved nothing.
         try { Test-GuardCatchesPage -PanelWs $ws } catch { Say ("PROOF guard error={0}" -f (($_.Exception.Message) -replace '[\r\n]+', ' ')) }
         try { Test-CardTruth -PanelWs $ws } catch { Say ("PROOF nodl error={0}" -f (($_.Exception.Message) -replace '[\r\n]+', ' ')) }
+        try { Test-SlowBody -PanelWs $ws } catch { Say ("PROOF cancel error={0}" -f (($_.Exception.Message) -replace '[\r\n]+', ' ')) }
 
         # Close the tab the panel lived in: the file must keep arriving with nothing of the extension on screen.
         # Edge exits when its last tab closes, and with it every way of reading the browser: the series half then had
