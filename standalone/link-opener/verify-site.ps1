@@ -208,7 +208,7 @@ function Invoke-DownloadProbe([string]$Address, [int]$Rid, [string]$FileName, [s
   } catch (e) { out.steps.push('rule-failed: ' + String((e && e.message) || e)); return JSON.stringify(out); }
   out.ruleBefore = await live();
   let dl;
-  try { dl = await chrome.downloads.download({ url: url, filename: name, conflictAction: 'overwrite' }); }
+  try { dl = await chrome.downloads.download({ url: url, filename: name, conflictAction: 'uniquify' }); }
   catch (e) { out.steps.push('download-failed: ' + String((e && e.message) || e)); return JSON.stringify(out); }
   out.id = dl;
   let item = null;
@@ -245,6 +245,59 @@ function Invoke-DownloadProbe([string]$Address, [int]$Rid, [string]$FileName, [s
     }
     if ($info -and $info.id) { try { $null = Worker-Eval ("chrome.downloads.erase({ id: " + [int]$info.id + " }).then(() => 'erased')") } catch { } }
     return $info
+}
+
+# What the host actually says about one address, asked twice with the same instrument: once with no rule at all, so the
+# refusal is the host's own words rather than ours, and once with the rule that sets the referer. The body is printed
+# verbatim, first few hundred bytes, with the response headers that would name a rate limit or a cache, because a
+# refusal that says the token is spent, one that says the referer is missing, and one that says slow down are three
+# different bugs.
+function Test-Address([string]$Address, [string]$Label, [int]$Rid) {
+    $addrJson = (ConvertTo-Json -Compress -InputObject $Address)
+    $expr = @"
+(async () => {
+  const rid = $Rid;
+  const url = $addrJson;
+  const out = { ruleId: rid, asked: url };
+  const pick = (res) => {
+    const h = {};
+    for (const k of ['content-type', 'server', 'cf-cache-status', 'cf-ray', 'cache-control', 'retry-after', 'content-length', 'content-disposition']) {
+      const v = res.headers.get(k);
+      if (v) h[k] = v;
+    }
+    return h;
+  };
+  const ask = async () => {
+    try {
+      const res = await fetch(url, { cache: 'no-store' });
+      let body = '';
+      try { body = (await res.text()).slice(0, 400); } catch (e) { body = 'unreadable'; }
+      return { status: res.status, headers: pick(res), body: body };
+    } catch (e) { return { status: 0, error: String((e && e.message) || e) }; }
+  };
+  try { await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [rid] }); } catch (e) { }
+  out.bare = await ask();
+  try {
+    await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [rid], addRules: [{ id: rid, priority: 1,
+      action: { type: 'modifyHeaders', requestHeaders: [{ header: 'referer', operation: 'set', value: 'https://myseed.sbs/' }] },
+      condition: { urlFilter: '|' + url + '|', resourceTypes: ['main_frame', 'sub_frame', 'xmlhttprequest', 'other', 'media'] } }] });
+  } catch (e) { out.ruleError = String((e && e.message) || e); return JSON.stringify(out); }
+  out.ruled = await ask();
+  try { await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [rid] }); } catch (e) { }
+  return JSON.stringify(out);
+})()
+"@
+    $raw = ""
+    try { $raw = Worker-Eval $expr } catch { $raw = "" }
+    if (-not $raw) { Say ("PROOF addrprobe {0} unreadable" -f $Label); return }
+    Say ("PROOF addrprobe {0} {1}" -f $Label, $raw)
+    $info = $null
+    try { $info = $raw | ConvertFrom-Json } catch { $info = $null }
+    if ($info -and $info.bare) {
+        Say ("PROOF addrprobe-bare {0} status={1} headers={2}" -f $Label, $info.bare.status, (($info.bare.headers | ConvertTo-Json -Compress)))
+        Say ("PROOF addrprobe-bare-body {0} {1}" -f $Label, (($info.bare.body -replace '[\r\n]+', ' ')))
+    }
+    if ($info -and $info.ruled) { Say ("PROOF addrprobe-ruled {0} status={1}" -f $Label, $info.ruled.status) }
 }
 
 # Does a download the browser makes carry a header a rule sets for it? The worker's own fetch carries it - that is how
@@ -653,7 +706,10 @@ try {
         Say-Diag 'site'
         # The same route on an address we know refuses without a referer and serves with one: the film's own. If this
         # one gets bytes, the download route does carry the header and the httpbin answer was about something else.
-        if ($url) { $null = Invoke-DownloadProbe -Address $url -Rid 999002 -FileName 'ds-film-probe.bin' -Label 'film' }
+        if ($url) {
+            Test-Address -Address $url -Label 'film' -Rid 999004
+            $null = Invoke-DownloadProbe -Address $url -Rid 999002 -FileName 'ds-film-probe.bin' -Label 'film'
+        }
         Start-Sleep -Seconds 2
         Save-Page $ws 'site-download'
         # What the card says once the browser has answered: a refusal that never reaches the card is a spinner, and a
@@ -915,6 +971,12 @@ try {
         Say ("PROOF series after-tab-closed first state={0} before={1} grew={2}" -f $stateA, $sbytes, $(if ($grewA) { 'yes' } else { 'no' }))
         if ($sdB) { Say ("PROOF series after-tab-closed second state={0} before={1} grew={2}" -f $stateB, $sbytesB, $(if ($grewB) { 'yes' } else { 'no' })) }
         Say-Diag 'series'
+        # The same two instruments on the series address, so the comparison is like for like: the host's own words with
+        # no rule, then the rule, then the download route with a target name that cannot be the product's.
+        if ($surl) {
+            Test-Address -Address $surl -Label 'series' -Rid 999003
+            $null = Invoke-DownloadProbe -Address $surl -Rid 999005 -FileName 'ds-series-probe.bin' -Label 'series'
+        }
         if ($grewA) { $script:seriesKeptOk = $true }
         # A second press either saves a real file or refuses a page - what it must never do is save a page under a
         # film's name, or disturb the first download. Both outcomes are correct; only those two are.
