@@ -1,0 +1,286 @@
+run-id=53194806390 index=1 started=2027-01-01T20:31:19.8860107Z secs=764.2 exit=1 verdict=FAIL zip=downseed-link-opener-2.1.12.zip
+# Downseed Link Opener - on the site's own pages
+run 2027-01-01 20:31:20 on runnervm8z2it
+
+PROOF runtime ps=7.6.11 clr=10.0.16 os=Microsoft Windows NT 10.0.26100.0
+PROOF zip name=downseed-link-opener-2.1.12.zip bytes=55845 sha256=05dde6df5feb4fd5fad3a9c5ba9da3f6eef8d11b301c95640e3334677987d04d entries=15 extension-name=Downseed Link Opener
+PROOF app installed=no processes=0
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=6120 downloads=D:\a\_temp\link-opener-site-dl-6b7e372db6f742a58dad3779dac8bc15
+PROOF worker url=chrome-extension://pjkbffpkckkoghmccadmcjbendbepehb/background.js name=Downseed Link Opener
+PROOF downloads set=D:\a\_temp\link-opener-site-dl-6b7e372db6f742a58dad3779dac8bc15 by=browser
+PROOF header-probe {"ruleBeforeFetch":1,"fetchReferer":"https://myseed.sbs/","ruleAfterFetch":1}
+PROOF header-probe-fetch-referer https://myseed.sbs/
+PROOF dlprobe httpbin {"ruleId":999001,"asked":"https://httpbin.org/headers","steps":["rule-added"],"ruleBefore":1,"id":1,"ruleAfter":1,"state":"complete","bytes":414,"finalUrl":"https://httpbin.org/headers","askedUrl":"https://httpbin.org/headers","file":"D:\\a\\_temp\\link-opener-site-dl-6b7e372db6f742a58dad3779dac8bc15\\headers.json","redirected":false}
+PROOF dlprobe-result httpbin state=complete bytes=414 error= redirected=no rule-before=1 rule-after=1
+PROOF dlprobe-address httpbin asked=https://httpbin.org/headers final=https://httpbin.org/headers
+PROOF header-probe-body {   "headers": {     "Accept-Encoding": "gzip, deflate, br, zstd",     "Accept-Language": "en-US,en;q=0.9",     "Host": "httpbin.org",     "Priority": "u=4, i",     "Sec-Fetch-Dest": "empty",     "Sec-Fetch-Mode": "navigate",     "Sec-Fetch-Site": "cross-site",     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"   } } 
+PROOF header-probe-download-referer absent
+PROOF activation worker-nav body={"url":"https://httpbin.org/headers","has":false,"body":"{\n  \"headers\": {\n    \"Accept\": \"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7\",\n    \"Accept-Encoding\": \"gzip, deflate, br, zstd\",\n    \"Accept-Language\": \"en-US,en;q=0.9\",\n    \"Host\": \"httpbin.org\",\n    \"Priority\": \"u=0, i\",\n    \"Sec-Ch-Ua\": \"\\\"Microsoft Edge\\\";v=\\\"159\\\", \\\"Not/A)Brand\\\";v=\\\"8\\\", \\\"Chromium\\\";v=\\\"159\\\"\",\n    \"Sec-Ch-Ua-Mobile\": \"?0\",\n    \"Sec-Ch-Ua-Platform\": \"\\\"Windows\\\"\",\n    \"Sec-Fetch-Dest\": \"document\",\n    \"Sec-Fetch-Mode\": \"navigate\",\n    \"Sec-Fetch-Site\": \"none\",\n    \"Upgrade-Insecure-Requests\": \"1\",\n    \"User-Agent\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ("}
+PROOF activation worker-nav sec-fetch-user=no
+PROOF activation script-click sec-fetch-user=no landed=yes
+PROOF activation script-click body={"url":"https://httpbin.org/headers","has":false,"body":"{\n  \"headers\": {\n    \"Accept\": \"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7\",\n    \"Accept-Encoding\": \"gzip, deflate, br, zstd\",\n    \"Accept-Language\": \"en-US,en;q=0.9\",\n    \"Host\": \"httpbin.org\",\n    \"Priority\": \"u=0, i\",\n    \"Sec-Ch-Ua\": \"\\\"Microsoft Edge\\\";v=\\\"159\\\", \\\"Not/A)Brand\\\";v=\\\"8\\\", \\\"Chromium\\\";v=\\\"159\\\"\",\n    \"Sec-Ch-Ua-Mobile\": \"?0\",\n    \"Sec-Ch-Ua-Platform\": \"\\\"Windows\\\"\",\n    \"Sec-Fetch-Dest\": \"document\",\n    \"Sec-Fetch-Mode\": \"navigate\",\n    \"Sec-Fetch-Site\": \"cross-site\",\n    \"Upgrade-Insecure-Requests\": \"1\",\n    \"User-Agent\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/53"}
+PROOF activation mouse-click sec-fetch-user=yes landed=yes
+PROOF activation mouse-click body={"url":"https://httpbin.org/headers","has":true,"body":"{\n  \"headers\": {\n    \"Accept\": \"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7\",\n    \"Accept-Encoding\": \"gzip, deflate, br, zstd\",\n    \"Accept-Language\": \"en-US,en;q=0.9\",\n    \"Host\": \"httpbin.org\",\n    \"Priority\": \"u=0, i\",\n    \"Sec-Ch-Ua\": \"\\\"Microsoft Edge\\\";v=\\\"159\\\", \\\"Not/A)Brand\\\";v=\\\"8\\\", \\\"Chromium\\\";v=\\\"159\\\"\",\n    \"Sec-Ch-Ua-Mobile\": \"?0\",\n    \"Sec-Ch-Ua-Platform\": \"\\\"Windows\\\"\",\n    \"Sec-Fetch-Dest\": \"document\",\n    \"Sec-Fetch-Mode\": \"navigate\",\n    \"Sec-Fetch-Site\": \"cross-site\",\n    \"Sec-Fetch-User\": \"?1\",\n    \"Upgrade-Insecure-Requests\": \"1\",\n    \"User-Agent\": \"Mozilla/5.0 (Windows NT 10.0"}
+PROOF predicate case=1 want=refuse got=refuse why=name ok=yes
+PROOF predicate case=2 want=refuse got=refuse why=type ok=yes
+PROOF predicate case=3 want=refuse got=refuse why=size ok=yes
+PROOF predicate case=4 want=pass got=pass why=none ok=yes
+PROOF predicate case=5 want=pass got=pass why=none ok=yes
+PROOF predicate case=6 want=pass got=pass why=none ok=yes
+PROOF predicate case=7 want=pass got=pass why=none ok=yes
+PROOF predicate case=8 want=pass got=pass why=none ok=yes
+PROOF predicate all=yes
+PROOF site domain=https://myseed.sbs/
+PROOF site search=https://myseed.sbs/find/?word=%D9%81%D9%8A%D9%84%D9%85&type=movies cards=24
+PROOF site page=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-christmas-zombie-apocalypse-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ mark=1 cards-tried=1
+PROOF frame site-page path=D:\a\_temp\runs-53194806390\run-1\frame-site-page.png bytes=390687
+PROOF trace site-button sel=a[href*=download] x=852 y=304
+PROOF trace site #1 GET https://myseed.sbs/wp-content/themes/MySeed/assets/webfonts-m2/fa-brands-400.woff2?v=20261029 type=Font init=parser status=200 target=page https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-christmas-zombie-apocalypse-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ from=-
+PROOF trace-hdr site #1 referer=https://myseed.sbs/wp-content/cache/autoptimize/css/autoptimize_ba81d56b4d449312b5b7bdea0b52d113.css | origin=https://myseed.sbs
+PROOF trace site #2 GET https://myseed.sbs/wp-content/themes/MySeed/assets/webfonts-m2/fa-light-300.woff2?v=20261029 type=Font init=parser status=200 target=page https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-christmas-zombie-apocalypse-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ from=-
+PROOF trace-hdr site #2 referer=https://myseed.sbs/wp-content/cache/autoptimize/css/autoptimize_ba81d56b4d449312b5b7bdea0b52d113.css | origin=https://myseed.sbs
+PROOF trace site #3 GET https://myseed.sbs/wp-content/themes/MySeed/assets/webfonts-m2/fa-regular-400.woff2?v=20261029 type=Font init=parser status=200 target=page https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-christmas-zombie-apocalypse-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ from=-
+PROOF trace-hdr site #3 referer=https://myseed.sbs/wp-content/cache/autoptimize/css/autoptimize_ba81d56b4d449312b5b7bdea0b52d113.css | origin=https://myseed.sbs
+PROOF trace site #4 GET https://myseed.sbs/wp-content/themes/MySeed/assets/webfonts-m2/fa-solid-900.woff2?v=20261029 type=Font init=parser status=200 target=page https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-christmas-zombie-apocalypse-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ from=-
+PROOF trace-hdr site #4 referer=https://myseed.sbs/wp-content/cache/autoptimize/css/autoptimize_ba81d56b4d449312b5b7bdea0b52d113.css | origin=https://myseed.sbs
+PROOF trace site #5 GET https://myseed.sbs/wp-content/themes/MySeed/assets/fonts/Font-Bold.woff2 type=Font init=parser status=200 target=page https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-christmas-zombie-apocalypse-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ from=-
+PROOF trace-hdr site #5 referer=https://myseed.sbs/wp-content/cache/autoptimize/css/autoptimize_ba81d56b4d449312b5b7bdea0b52d113.css | origin=https://myseed.sbs
+PROOF trace site #6 POST https://luugy.com/5/10957516/?oo=1&js_build=iclick-v1.2046.0&userId=08041e218cba4869fd787bbbe8c5a492&fsa=3&dmn=bvtpk.com&tt=2&ix=0&tspl=440&cslt=0 type=XHR init=script status=204 target=page https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-christmas-zombie-apocalypse-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ from=-
+PROOF trace-hdr site #6 referer=https://myseed.sbs/ | origin=https://myseed.sbs | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=cross-site | content-type=text/plain;charset=UTF-8 | accept=*/*
+PROOF trace site #7 GET chrome-extension://pjkbffpkckkoghmccadmcjbendbepehb/icons/icon32.png type=Image init=script status=200 target=page https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-christmas-zombie-apocalypse-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ from=-
+PROOF trace-hdr site #7 referer=
+PROOF trace site total=7
+PROOF trace site file=D:\a\_temp\runs-53194806390\run-1\trace-site.json
+PROOF site qualities=[{"q":"تحميل 1080p","size":"1.66 GB · 4 سيرفرات"},{"q":"تحميل 720p","size":"695.97 MB · 4 سيرفرات"},{"q":"تحميل 480p","size":"364.15 MB · 4 سيرفرات"}]
+PROOF frame site-panel path=D:\a\_temp\runs-53194806390\run-1\frame-site-panel.png bytes=148228
+PROOF trace ours #1 POST https://d.arabseed.top/a16n2ee9touo type=Fetch init=script status=200 target=service_worker chrome-extension://pjkbffpkckkoghmccadmcjbendbepehb/background.js from=-
+PROOF trace-hdr ours #1 referer=https://myseed.sbs/ | origin=chrome-extension://pjkbffpkckkoghmccadmcjbendbepehb | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=none | content-type=application/x-www-form-urlencoded | accept=*/* | cookie=yes
+PROOF trace ours #2 POST https://d.arabseed.top/a16n2ee9touo type=Fetch init=script status=200 target=service_worker chrome-extension://pjkbffpkckkoghmccadmcjbendbepehb/background.js from=-
+PROOF trace-hdr ours #2 referer=https://myseed.sbs/ | origin=chrome-extension://pjkbffpkckkoghmccadmcjbendbepehb | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=none | content-type=application/x-www-form-urlencoded | accept=*/* | cookie=yes
+PROOF trace ours #3 POST https://d.arabseed.top/a16n2ee9touo type=Fetch init=script status=200 target=service_worker chrome-extension://pjkbffpkckkoghmccadmcjbendbepehb/background.js from=-
+PROOF trace-hdr ours #3 referer=https://myseed.sbs/ | origin=chrome-extension://pjkbffpkckkoghmccadmcjbendbepehb | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=none | content-type=application/x-www-form-urlencoded | accept=*/* | cookie=yes
+PROOF trace ours #4 POST https://d.arabseed.top/a16n2ee9touo type=Fetch init=script status=200 target=service_worker chrome-extension://pjkbffpkckkoghmccadmcjbendbepehb/background.js from=-
+PROOF trace-hdr ours #4 referer=https://myseed.sbs/ | origin=chrome-extension://pjkbffpkckkoghmccadmcjbendbepehb | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=none | content-type=application/x-www-form-urlencoded | accept=*/* | cookie=yes
+PROOF trace ours #5 GET https://cdnfdcp2505.myseed.cfd/d/cqq2iavtfsrnuwfuyj6ipo5sufzpxe2rphiopsvt3udnvoq5pmum7cvgn3vmoodaziobl3ma/[myseed].Christmas.Zombie.Apocalypse.2026.480p.WEB-DL.mp4 type=Fetch init=script status=206 target=service_worker chrome-extension://pjkbffpkckkoghmccadmcjbendbepehb/background.js from=-
+PROOF trace-hdr ours #5 referer=https://myseed.sbs/ | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=none | range=bytes=0-1023 | accept=*/*
+PROOF trace ours #6 GET https://cdnfdcp2505.myseed.cfd/d/cqq2iavtfsrnuwfuyj6ipo5sufzpxe2rphiopsvt3udnvoq5pmum7cvgn3vmoodaziobl3ma/[myseed].Christmas.Zombie.Apocalypse.2026.480p.WEB-DL.mp4 type=Fetch init=script status=206 target=service_worker chrome-extension://pjkbffpkckkoghmccadmcjbendbepehb/background.js from=-
+PROOF trace-hdr ours #6 referer=https://myseed.sbs/ | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=none | range=bytes=0-1023 | accept=*/*
+PROOF trace ours #7 GET https://cdnfdcp2505.myseed.cfd/d/cqq2iavtfsrnuwfuyj6ipo5sufzpxe2rphiopsvt3udnvoq5pmum7cvgn3vmoodaziobl3ma/[myseed].Christmas.Zombie.Apocalypse.2026.480p.WEB-DL.mp4 type=Fetch init=script status=206 target=service_worker chrome-extension://pjkbffpkckkoghmccadmcjbendbepehb/background.js from=-
+PROOF trace-hdr ours #7 referer=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-christmas-zombie-apocalypse-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/ | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=none | range=bytes=0-1023 | accept=*/*
+PROOF trace ours #8 GET edge://downloads-hub/icons.svg type=Other init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #8 referer=
+PROOF trace ours #9 GET edge://downloads-hub/icons.svg type=Other init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #9 referer=
+PROOF trace ours #10 GET edge://downloads-hub/icons.svg type=Other init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #10 referer=
+PROOF trace ours #11 GET edge://downloads-hub/chunk-5SF7USVZ.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #11 referer= | origin=edge://downloads-hub
+PROOF trace ours #12 GET edge://downloads-hub/chunk-WGPAGSZ6.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #12 referer= | origin=edge://downloads-hub
+PROOF trace ours #13 GET edge://resources/js/edge-error-reporting.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #13 referer= | origin=edge://downloads-hub
+PROOF trace ours #14 GET edge://resources/js/edge_color_change_listener_browser_proxy-EZAAQDOH.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #14 referer= | origin=edge://downloads-hub
+PROOF trace ours #15 GET edge://resources/js/edge_color_change_listener.mojom-webui.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #15 referer= | origin=edge://downloads-hub
+PROOF trace ours #16 GET edge://resources/js/load_time_data.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #16 referer= | origin=edge://downloads-hub
+PROOF trace ours #17 GET edge://resources/js/assert.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #17 referer= | origin=edge://downloads-hub
+PROOF trace ours #18 GET edge://resources/mojo/mojo/public/js/bindings.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #18 referer= | origin=edge://downloads-hub
+PROOF trace ours #19 GET edge://resources/mojo/mojo_browser_proxy.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #19 referer= | origin=edge://downloads-hub
+PROOF trace ours #20 GET edge://downloads-hub/icons.svg type=Other init=script status=200 target=page  from=-
+PROOF trace-hdr ours #20 referer=
+PROOF trace ours #21 GET edge://downloads-hub/edge_downloads.mojom-webui.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #21 referer= | origin=edge://downloads-hub
+PROOF trace ours #22 GET edge://resources/mojo/mojo/public/mojom/base/string16.mojom-webui.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #22 referer= | origin=edge://downloads-hub
+PROOF trace ours #23 GET edge://resources/mojo/url/mojom/url.mojom-webui.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #23 referer= | origin=edge://downloads-hub
+PROOF trace ours #24 GET edge://resources/mojo/mojo/public/mojom/base/big_buffer.mojom-webui.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #24 referer= | origin=edge://downloads-hub
+PROOF trace ours #25 GET edge://resources/mojo/mojo/public/mojom/base/string16.mojom-converters.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #25 referer= | origin=edge://downloads-hub
+PROOF trace ours #26 GET edge://resources/mojo/mojo/public/mojom/base/string16_converter.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #26 referer= | origin=edge://downloads-hub
+PROOF trace ours #27 GET edge://resources/mojo/url/mojom/url.mojom-converters.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #27 referer= | origin=edge://downloads-hub
+PROOF trace ours #28 GET edge://resources/mojo/url/mojom/url_converter.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #28 referer= | origin=edge://downloads-hub
+PROOF trace ours #29 GET edge://downloads-hub/edge_downloads_btr.mojom-webui.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #29 referer= | origin=edge://downloads-hub
+PROOF trace ours total=29
+PROOF trace ours file=D:\a\_temp\runs-53194806390\run-1\trace-ours.json
+PROOF trace-diff press site=7 ours=29 only-site=7 only-ours=21
+PROOF trace-diff press only-site GET https://myseed.sbs/wp-content/themes/MySeed/assets/webfonts-m2/fa-brands-400.woff2?v=20261029
+PROOF trace-diff press only-site POST https://luugy.com/5/10957516/?oo=1&js_build=iclick-v1.2046.0&userId=08041e218cba4869fd787bbbe8c5a492&fsa=3&dmn=bvtpk.com&tt=2&ix=0&tspl=440&cslt=0
+PROOF trace-diff press only-site GET https://myseed.sbs/wp-content/themes/MySeed/assets/webfonts-m2/fa-regular-400.woff2?v=20261029
+PROOF trace-diff press only-site GET https://myseed.sbs/wp-content/themes/MySeed/assets/webfonts-m2/fa-light-300.woff2?v=20261029
+PROOF trace-diff press only-site GET chrome-extension://pjkbffpkckkoghmccadmcjbendbepehb/icons/icon32.png
+PROOF trace-diff press only-site GET https://myseed.sbs/wp-content/themes/MySeed/assets/webfonts-m2/fa-solid-900.woff2?v=20261029
+PROOF trace-diff press only-site GET https://myseed.sbs/wp-content/themes/MySeed/assets/fonts/Font-Bold.woff2
+PROOF trace-diff press only-ours GET edge://resources/js/assert.js
+PROOF trace-diff press only-ours GET edge://resources/js/edge_color_change_listener_browser_proxy-EZAAQDOH.js
+PROOF trace-diff press only-ours GET edge://resources/mojo/mojo/public/mojom/base/string16.mojom-webui.js
+PROOF trace-diff press only-ours GET edge://resources/mojo/mojo_browser_proxy.js
+PROOF trace-diff press only-ours GET edge://resources/mojo/mojo/public/mojom/base/string16.mojom-converters.js
+PROOF trace-diff press only-ours GET edge://resources/mojo/url/mojom/url_converter.js
+PROOF trace-diff press only-ours GET edge://resources/mojo/mojo/public/js/bindings.js
+PROOF trace-diff press only-ours GET edge://resources/js/load_time_data.js
+PROOF trace-diff press only-ours GET edge://downloads-hub/icons.svg
+PROOF trace-diff press only-ours GET edge://downloads-hub/edge_downloads.mojom-webui.js
+PROOF trace-diff press only-ours GET edge://downloads-hub/chunk-WGPAGSZ6.js
+PROOF trace-diff press only-ours GET edge://downloads-hub/chunk-5SF7USVZ.js
+PROOF trace-diff press only-ours GET edge://resources/js/edge_color_change_listener.mojom-webui.js
+PROOF trace-diff press only-ours GET edge://resources/mojo/mojo/public/mojom/base/string16_converter.js
+PROOF trace-diff press only-ours GET edge://resources/mojo/mojo/public/mojom/base/big_buffer.mojom-webui.js
+PROOF trace-diff press only-ours GET edge://resources/mojo/url/mojom/url.mojom-converters.js
+PROOF trace-diff press only-ours GET edge://resources/mojo/url/mojom/url.mojom-webui.js
+PROOF trace-diff press only-ours GET https://cdnfdcp2505.myseed.cfd/d/cqq2iavtfsrnuwfuyj6ipo5sufzpxe2rphiopsvt3udnvoq5pmum7cvgn3vmoodaziobl3ma/[myseed].Christmas.Zombie.Apocalypse.2026.480p.WEB-DL.mp4
+PROOF trace-diff press only-ours GET edge://resources/js/edge-error-reporting.js
+PROOF trace-diff press only-ours GET edge://downloads-hub/edge_downloads_btr.mojom-webui.js
+PROOF trace-diff press only-ours POST https://d.arabseed.top/a16n2ee9touo
+PROOF trace-diff press differing=0
+PROOF echo base=http://127.0.0.1:9447 referer=http://127.0.0.1:9447/page
+PROOF echo browser-cmdline="C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --load-extension=D:\a\_temp\link-opener-site-847305ebb93b4dd991cab4fb2369a7f5 --disable-extensions-except=D:\a\_temp\link-opener-site-847305ebb93b4dd991cab4fb2369a7f5 --user-data-dir=D:\a\_temp\link-opener-site-profile-64d1764b6ab947cf821f303ba10965c7 --remote-debugging-port=9347 --no-first-run --no-default-browser-check --disable-component-update --remote-allow-origins=* --enable-logging=stderr about:blank
+PROOF echo listening=9447
+PROOF primed gate=yes probe=206:application/octet-stream:381834854:ok
+PROOF echo site-path page=1 link=box-ok
+PROOF echo site-path after=http://127.0.0.1:9447/page
+PROOF echo rule=armed
+PROOF echo our-path button={"primed":true,"probe":"none","label":"نزّل","x":605,"y":483,"w":62,"h":32,"vh":608}
+PROOF echo our-path after=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-christmas-zombie-apocalypse-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
+PROOF activation primed-click sec-fetch-user=yes landed=yes
+PROOF headers-table begin
+header                     | site path                                    | our path                                    
+accept                     | text/html,application/xhtml+xml,application/ | text/html,application/xhtml+xml,application/
+accept-encoding            | gzip, deflate, br, zstd                      | gzip, deflate, br, zstd                     
+accept-language            | en-US,en;q=0.9                               | en-US,en;q=0.9                              
+connection                 | keep-alive                                   | keep-alive                                  
+host                       | 127.0.0.1:9447                               | 127.0.0.1:9447                              
+referer                    | http://127.0.0.1:9447/page                   | http://127.0.0.1:9447/                      
+sec-ch-ua                  | "Microsoft Edge";v="159", "Not/A)Brand";v="8 | "Microsoft Edge";v="159", "Not/A)Brand";v="8
+sec-ch-ua-mobile           | ?0                                           | ?0                                          
+sec-ch-ua-platform         | "Windows"                                    | "Windows"                                   
+sec-fetch-dest             | document                                     | document                                    
+sec-fetch-mode             | navigate                                     | navigate                                    
+sec-fetch-site             | same-origin                                  | cross-site                                  
+sec-fetch-user             | ?1                                           | ?1                                          
+upgrade-insecure-requests  | 1                                            | 1                                           
+user-agent                 | Mozilla/5.0 (Windows NT 10.0; Win64; x64) Ap | Mozilla/5.0 (Windows NT 10.0; Win64; x64) Ap
+PROOF headers-table end
+PROOF headers-diff only-ours=[] only-site=[] differing=[referer,sec-fetch-site]
+PROOF site press=pressed تحميل 480p
+PROOF site card-after-press=["","","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده."] tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-christmas-zombie-apocalypse-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/ rows=3
+PROOF activation site-press=unknown
+PROOF site kept card=yes tab=no rows=yes expected-tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-christmas-zombie-apocalypse-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
+PROOF site page-kept=no
+PROOF site tabs before=1 after=1 restored-after=0s
+PROOF site resolved host=127.0.0.1 name=echo-5.txt
+PROOF download file=echo-5.txt state=complete bytes=702 total=702 url=http://127.0.0.1:9447/ours
+PROOF diag site [["diag:356253281",{"at":1798835525389,"id":356253281,"referer":"https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-christmas-zombie-apocalypse-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/","ruleId":356253288,"rules":[{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq2iavtfsrnuwfuyj6ipo5sufzpxe2rphiopsvt3udnvoq5pmum7cvgn3vmoodaziobl3ma/[myseed].Christmas.Zombie.Apocalypse.2026.480p.WEB-DL.mp4|","id":933270,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]},{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq2iavtfsrnuwfuyj6ipo5sufzpxe2rphiopsvt3udnvoq5pmum7cvgn3vmoodaziobl3ma/[myseed].Christmas.Zombie.Apocalypse.2026.480p.WEB-DL.mp4|","id":356253288,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]}],"url":"https://cdnfdcp2505.myseed.cfd/d/cqq2iavtfsrnuwfuyj6ipo5sufzpxe2rphiopsvt3udnvoq5pmum7cvgn3vmoodaziobl3ma/[myseed].Christmas.Zombie.Apocalypse.2026.480p.WEB-DL.mp4"}]]
+PROOF addrprobe film {"ruleId":999004,"asked":"http://127.0.0.1:9447/ours","bare":{"status":0,"error":"Failed to fetch"},"ruled":{"status":0,"error":"Failed to fetch"}}
+PROOF addrprobe-bare film status=0 headers=null
+PROOF addrprobe-bare-body film 
+PROOF addrprobe-ruled film status=0
+PROOF dlprobe film {"ruleId":999002,"asked":"http://127.0.0.1:9447/ours","steps":["rule-added"],"ruleBefore":1,"id":5,"ruleAfter":1,"state":"interrupted","error":"NETWORK_FAILED","bytes":0,"finalUrl":"http://127.0.0.1:9447/ours","askedUrl":"http://127.0.0.1:9447/ours","file":"D:\\a\\_temp\\link-opener-site-dl-6b7e372db6f742a58dad3779dac8bc15\\ours","redirected":false}
+PROOF dlprobe-result film state=interrupted bytes=0 error=NETWORK_FAILED redirected=no rule-before=1 rule-after=1
+PROOF dlprobe-address film asked=http://127.0.0.1:9447/ours final=http://127.0.0.1:9447/ours
+PROOF frame site-download path=D:\a\_temp\runs-53194806390\run-1\frame-site-download.png bytes=154577
+PROOF site card-final=["","","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده."]
+PROOF worker awake=yes
+PROOF guard inject=worker-gone started= url=http://127.0.0.1:9452/liar.mp4
+PROOF guard press=pressed
+PROOF guard card=["","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده.","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده."]
+PROOF guard downloads=
+PROOF guard disk=nothing
+PROOF worker awake=yes
+PROOF nodl inject=worker-gone started= url=http://127.0.0.1:9451/hang
+PROOF nodl press=pressed
+PROOF nodl card=["اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده.","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده.","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده."]
+PROOF nodl tab=closed
+PROOF worker awake=yes
+PROOF cancel inject=worker-gone started= url=http://127.0.0.1:9453/slow.bin
+PROOF cancel press=no-button
+PROOF cancel t8=
+PROOF cancel download=
+PROOF cancel card=["اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده.","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده.","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده."]
+PROOF cancel disk=nothing
+PROOF download ui=closed
+PROOF download after-tab-closed state=complete bytes=1783936524 before=702 grew=yes alive=yes
+PROOF disk file=[myseed].Christmas.Zombie.Apocalypse.2026.1080p.WEB-DL.mp4 bytes=1783936524
+PROOF disk file=[myseed].Christmas.Zombie.Apocalypse.2026.480p.WEB-DL.mp4 bytes=381834854
+PROOF disk file=[myseed].Christmas.Zombie.Apocalypse.2026.720p.WEB-DL.mp4 bytes=729772627
+PROOF disk file=echo-4.txt bytes=707
+PROOF disk file=echo-5.txt bytes=702
+PROOF referer-maintab open={"ok":true,"tabId":521662368}
+PROOF referer-maintab body={   "headers": {     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",     "Accept-Encoding": "gzip, deflate, br, zstd",     "Accept-Language": "en-US,en;q=0.9",     "Host": "httpbin.org",     "Priorit
+PROOF referer-maintab referer=https://myseed.sbs/
+PROOF series search=https://myseed.sbs/find/?word=%D9%85%D8%B3%D9%84%D8%B3%D9%84&type=series episodes=20
+PROOF series page=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-paket-santet-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ mark=1 title=فيلم Paket Santet 2026 مترجم
+PROOF frame series-page path=D:\a\_temp\runs-53194806390\run-1\frame-series-page.png bytes=377806
+PROOF series episode where=التحميل المباشر · Downseed qualities=[{"q":"تحميل 1080p","size":"1.16 GB · 4 سيرفرات"},{"q":"تحميل 720p","size":"600.30 MB · 4 سيرفرات"},{"q":"تحميل 480p","size":"338.51 MB · 4 سيرفرات"}]
+PROOF frame series-panel path=D:\a\_temp\runs-53194806390\run-1\frame-series-panel.png bytes=361848
+PROOF series back=no-back
+PROOF series list count= rows=[]
+PROOF series list none-on-page qualities=yes
+PROOF frame series-list path=D:\a\_temp\runs-53194806390\run-1\frame-series-list.png bytes=361848
+PROOF series pick=no-rows
+PROOF series picked where=التحميل المباشر · Downseed qualities=[{"q":"تحميل 1080p","size":"1.16 GB · 4 سيرفرات"},{"q":"تحميل 720p","size":"600.30 MB · 4 سيرفرات"},{"q":"تحميل 480p","size":"338.51 MB · 4 سيرفرات"}]
+PROOF frame series-picked path=D:\a\_temp\runs-53194806390\run-1\frame-series-picked.png bytes=361848
+PROOF series press=pressed تحميل 480p
+PROOF series card-after-press=["","","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده."] tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-paket-santet-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ rows=3 picked-rows=3 expected-tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-paket-santet-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
+PROOF activation series-press=unknown
+PROOF series kept card=yes tab=yes rows=yes
+PROOF series page-kept=yes
+PROOF series tabs before=2 after=2 restored-after=0s
+PROOF series resolved host=cdnfdcp2505.myseed.cfd name=[myseed].Delivery.From.Hell.2026.480p.WEB-DL.mp4
+PROOF series download file=[myseed].Delivery.From.Hell.2026.480p.WEB-DL.mp4 state=in_progress bytes=54591488 total=354954489 url=https://cdnfdcp2505.myseed.cfd/d/cqqzwavtfsrnuwfuyj6if37k7rg7u7l22zvjdczxokip54jouyltg2xescrjdeg5q4dk2ivc/[myseed].Delivery.From.Hell.2026.480p.WEB-DL.mp4
+PROOF frame series-download path=D:\a\_temp\runs-53194806390\run-1\frame-series-download.png bytes=366236
+PROOF series second-press=pressed تحميل 1080p
+PROOF series two-at-once first=[myseed].Delivery.From.Hell.2026.480p.WEB-DL.mp4 second=[myseed].Delivery.From.Hell.2026.1080p.WEB-DL.mp4
+PROOF frame series-two path=D:\a\_temp\runs-53194806390\run-1\frame-series-two.png bytes=367175
+PROOF series ui=closed
+PROOF series after-tab-closed first state=in_progress/191889408b/ before=54591488 grew=yes alive=yes
+PROOF series after-tab-closed second state=in_progress/33554432b/ before=2203648 grew=yes alive=yes
+PROOF diag series [["diag:356253281",{"at":1798835525389,"id":356253281,"referer":"https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-christmas-zombie-apocalypse-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/","ruleId":356253288,"rules":[{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq2iavtfsrnuwfuyj6ipo5sufzpxe2rphiopsvt3udnvoq5pmum7cvgn3vmoodaziobl3ma/[myseed].Christmas.Zombie.Apocalypse.2026.480p.WEB-DL.mp4|","id":933270,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]},{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq2iavtfsrnuwfuyj6ipo5sufzpxe2rphiopsvt3udnvoq5pmum7cvgn3vmoodaziobl3ma/[myseed].Christmas.Zombie.Apocalypse.2026.480p.WEB-DL.mp4|","id":356253288,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]}],"url":"https://cdnfdcp2505.myseed.cfd/d/cqq2iavtfsrnuwfuyj6ipo5sufzpxe2rphiopsvt3udnvoq5pmum7cvgn3vmoodaziobl3ma/[myseed].Christmas.Zombie.Apocalypse.2026.480p.WEB-DL.mp4"}],["diag:357847072",{"at":1798835685076,"id":357847072,"referer":"https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-christmas-zombie-apocalypse-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/","ruleId":357847073,"rules":[{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq2iavtfsrnuwfuyj6ipo5sufzpxe2rphiopsvt3udnvoq5pmum7cvgn3vmoodaziobl3ma/[myseed].Christmas.Zombie.Apocalypse.2026.480p.WEB-DL.mp4|","id":933270,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]},{"filter":"|http://127.0.0.1:9447/ours|","id":900777,"types":["main_frame"]},{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq2mavtfsrnuwfuyj6ipz7m752lm3rvzqsecohi5iifbqzctuw4kg722sbkmzzzoesplwun/[myseed].Christmas.Zombie.Apocalypse.2026.720p.WEB-DL.mp4|","id":357847073,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]}],"url":"https://cdnfdcp2505.myseed.cfd/d/cqq2mavtfsrnuwfuyj6ipz7m752lm3rvzqsecohi5iifbqzctuw4kg722sbkmzzzoesplwun/[myseed].Christmas.Zombie.Apocalypse.2026.720p.WEB-DL.mp4"}],["diag:359674083",{"at":1798835867786,"id":359674083,"referer":"https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-christmas-zombie-apocalypse-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/","ruleId":359674088,"rules":[{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq2iavtfsrnuwfuyj6ipo5sufzpxe2rphiopsvt3udnvoq5pmum7cvgn3vmoodaziobl3ma/[myseed].Christmas.Zombie.Apocalypse.2026.480p.WEB-DL.mp4|","id":933270,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]},{"filter":"|http://127.0.0.1:9447/ours|","id":900777,"types":["main_frame"]},{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq2kavtfsrnuwfuyj6iz3hgucmxt2krgghiuyjlryugycuad4pr4alyvamk5roc4rrerqix/[myseed].Christmas.Zombie.Apocalypse.2026.1080p.WEB-DL.mp4|","id":359674088,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]}],"url":"https://cdnfdcp2505.myseed.cfd/d/cqq2kavtfsrnuwfuyj6iz3hgucmxt2krgghiuyjlryugycuad4pr4alyvamk5roc4rrerqix/[myseed].Christmas.Zombie.Apocalypse.2026.1080p.WEB-DL.mp4"}],["diag:362181854",{"at":1798836118232,"id":362181854,"referer":"https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-paket-santet-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/","ruleId":362181853,"rules":[{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq2iavtfsrnuwfuyj6ipo5sufzpxe2rphiopsvt3udnvoq5pmum7cvgn3vmoodaziobl3ma/[myseed].Christmas.Zombie.Apocalypse.2026.480p.WEB-DL.mp4|","id":933270,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]},{"filter":"|http://127.0.0.1:9447/ours|","id":900777,"types":["main_frame"]},{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqqzwavtfsrnuwfuyj6if37k7rg7u7l22zvjdczxokip54jouyltg2xescrjdeg5q4dk2ivc/[myseed].Delivery.From.Hell.2026.480p.WEB-DL.mp4|","id":362181853,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]}],"url":"https://cdnfdcp2505.myseed.cfd/d/cqqzwavtfsrnuwfuyj6if37k7rg7u7l22zvjdczxokip54jouyltg2xescrjdeg5q4dk2ivc/[myseed].Delivery.From.Hell.2026.480p.WEB-DL.mp4"}],["diag:362270855",{"at":1798836127496,"id":362270855,"referer":"https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-paket-santet-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/","ruleId":362270858,"rules":[{"filter":"|http://127.0.0.1:9447/ours|","id":900777,"types":["main_frame"]},{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqqzwavtfsrnuwfuyj6if37k7rg7u7l22zvjdczxokip54jouyltg2xescrjdeg5q4dk2ivc/[myseed].Delivery.From.Hell.2026.480p.WEB-DL.mp4|","id":362181853,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]},{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqqzsavtfsrnuwfuyj6ir3xjunfkzcgz57hebz7xnsmqae6vl4ebvoadmu4m5novyeidjq5d/[myseed].Delivery.From.Hell.2026.1080p.WEB-DL.mp4|","id":362270858,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]}],"url":"https://cdnfdcp2505.myseed.cfd/d/cqqzsavtfsrnuwfuyj6ir3xjunfkzcgz57hebz7xnsmqae6vl4ebvoadmu4m5novyeidjq5d/[myseed].Delivery.From.Hell.2026.1080p.WEB-DL.mp4"}]]
+PROOF cdp socket lost during Runtime.evaluate attempt=1 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=2 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=1 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=2 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=1 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=2 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=1 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=2 no answer to Runtime.evaluate within 8s
+PROOF addrprobe series unreadable
+PROOF dlprobe series {"ruleId":999005,"asked":"https://cdnfdcp2505.myseed.cfd/d/cqqzwavtfsrnuwfuyj6if37k7rg7u7l22zvjdczxokip54jouyltg2xescrjdeg5q4dk2ivc/[myseed].Delivery.From.Hell.2026.480p.WEB-DL.mp4","steps":["rule-added"],"ruleBefore":1,"id":10,"ruleAfter":1,"state":"in_progress","bytes":14244769,"finalUrl":"https://cdnfdcp2505.myseed.cfd/d/cqqzwavtfsrnuwfuyj6if37k7rg7u7l22zvjdczxokip54jouyltg2xescrjdeg5q4dk2ivc/[myseed].Delivery.From.Hell.2026.480p.WEB-DL.mp4","askedUrl":"https://cdnfdcp2505.myseed.cfd/d/cqqzwavtfsrnuwfuyj6if37k7rg7u7l22zvjdczxokip54jouyltg2xescrjdeg5q4dk2ivc/[myseed].Delivery.From.Hell.2026.480p.WEB-DL.mp4","file":"D:\\a\\_temp\\link-opener-site-dl-6b7e372db6f742a58dad3779dac8bc15\\[myseed].Delivery.From.Hell.2026.480p.WEB-DL.mp4","redirected":false}
+PROOF dlprobe-result series state=in_progress bytes=14244769 error= redirected=no rule-before=1 rule-after=1
+PROOF dlprobe-address series asked=https://cdnfdcp2505.myseed.cfd/d/cqqzwavtfsrnuwfuyj6if37k7rg7u7l22zvjdczxokip54jouyltg2xescrjdeg5q4dk2ivc/[myseed].Delivery.From.Hell.2026.480p.WEB-DL.mp4 final=https://cdnfdcp2505.myseed.cfd/d/cqqzwavtfsrnuwfuyj6if37k7rg7u7l22zvjdczxokip54jouyltg2xescrjdeg5q4dk2ivc/[myseed].Delivery.From.Hell.2026.480p.WEB-DL.mp4
+PROOF pageproof inject=injected
+PROOF cdp socket lost during Runtime.evaluate attempt=1 Exception calling "GetResult" with "0" argument(s): "The remote party closed the WebSocket connection without completing the close handshake."
+PROOF cdp connect attempt=1 url=ws://127.0.0.1:9347/devtools/page/E2CD415F137A4282E602C784A636B795 error=Exception calling "GetResult" with "0" argument(s): "The server returned status code '500' when status code '101' was expected."
+PROOF cdp connect attempt=2 url=ws://127.0.0.1:9347/devtools/page/E2CD415F137A4282E602C784A636B795 error=Exception calling "GetResult" with "0" argument(s): "The server returned status code '500' when status code '101' was expected."
+PROOF cdp connect attempt=3 url=ws://127.0.0.1:9347/devtools/page/E2CD415F137A4282E602C784A636B795 error=Exception calling "GetResult" with "0" argument(s): "The server returned status code '500' when status code '101' was expected."
+PROOF pageproof walk={"marks":1,"epRows":0,"rows":3,"go":3,"enabled":3,"states":[]}
+PROOF pageproof press-0=pressed نزّل states=["بندوّر على اللينك…"]
+PROOF pageproof fresh-tab=E17F4EE899B5A82343ECD2A73B815ECA press=pressed نزّل
+PROOF pageproof press=pressed نزّل
+PROOF pageproof read={"handoff":{"phase":"downloading","message":"اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده.","reason":"","detail":"","url":"https://cdnfdcp2505.myseed.cfd/d/cqqzsavtfsrnuwfuyj6ir3xjunfkzcgz57hebz7xnsmqae6vl4ebvoadmu4m5novyeidjq5d/[myseed].Delivery.From.Hell.2026.1080p.WEB-DL.mp4"},"downloads":[{"state":"in_progress","name":"D:\\a\\_temp\\link-opener-site-dl-6b7e372db6f742a58dad3779dac8bc15\\[myseed].Delivery.From.Hell.2026.1080p.WEB-DL.mp4","bytes":887791616,"total":1242056247,"mime":"application/octet-stream","url":"https://cdnfdcp2505.myseed.cfd/d/cqqzsavtfsrnuwfuyj6ir3xjunfkzcgz57hebz7xnsmqae6"},{"state":"complete","name":"D:\\a\\_temp\\link-opener-site-dl-6b7e372db6f742a58dad3779dac8bc15\\[myseed].Delivery.From.Hell.2026.480p.WEB-DL.mp4","bytes":354954489,"total":354954489,"mime":"application/octet-stream","url":"https://cdnfdcp2505.myseed.cfd/d/cqqzwavtfsrnuwfuyj6if37k7rg7u7l22zvjdczxokip54j"},{"state":"complete","name":"D:\\a\\_temp\\link-opener-site-dl-6b7e372db6f742a58dad3779dac8bc15\\[myseed].Christmas.Zombie.Apocalypse.2026.720p.WEB-DL.mp4","bytes":729772627,"total":729772627,"mime":"application/octet-stream","url":"https://cdnfdcp2505.myseed.cfd/d/cqq2mavtfsrnuwfuyj6ipz7m752lm3rvzqsecohi5iifbqz"},{"state":"complete","name":"D:\\a\\_temp\\link-opener-site-dl-6b7e372db6f742a58dad3779dac8bc15\\echo-5.txt","bytes":702,"total":702,"mime":"application/octet-stream","url":"http://127.0.0.1:9447/ours"},{"state":"complete","name":"D:\\a\\_temp\\link-opener-site-dl-6b7e372db6f742a58dad3779dac8bc15\\echo-4.txt","bytes":707,"total":707,"mime":"application/octet-stream","url":"http://127.0.0.1:9447/site"},{"state":"complete","name":"D:\\a\\_temp\\link-opener-site-dl-6b7e372db6f742a58dad3779dac8bc15\\[myseed].Christmas.Zombie.Apocalypse.2026.1080p.WEB-DL.mp4","bytes":1783936524,"total":1783936524,"mime":"application/octet-stream","url":"https://cdnfdcp2505.myseed.cfd/d/cqq2kavtfsrnuwfuyj6iz3hgucmxt2krgghiuyjlryugycu"},{"state":"complete","name":"D:\\a\\_temp\\link-opener-site-dl-6b7e372db6f742a58dad3779dac8bc15\\[myseed].Christmas.Zombie.Apocalypse.2026.480p.WEB-DL.mp4","bytes":381834854,"total":381834854,"mime":"application/octet-stream","url":"https://cdnfdcp2505.myseed.cfd/d/cqq2iavtfsrnuwfuyj6ipo5sufzpxe2rphiopsvt3udnvoq"}],"removed":true}
+PROOF pageproof card=downloading phase=downloading detail=
+PROOF pageproof entries-left=0
+PROOF pageproof disk-crdownload=0 
+PROOF pageproof disk-left=0 
+PROOF cdp connect attempt=1 url=ws://127.0.0.1:9347/devtools/page/E2CD415F137A4282E602C784A636B795 error=Exception calling "GetResult" with "0" argument(s): "The server returned status code '500' when status code '101' was expected."
+PROOF cdp connect attempt=2 url=ws://127.0.0.1:9347/devtools/page/E2CD415F137A4282E602C784A636B795 error=Exception calling "GetResult" with "0" argument(s): "The server returned status code '500' when status code '101' was expected."
+PROOF cdp connect attempt=3 url=ws://127.0.0.1:9347/devtools/page/E2CD415F137A4282E602C784A636B795 error=Exception calling "GetResult" with "0" argument(s): "The server returned status code '500' when status code '101' was expected."
+PROOF series second-press states=unreadable could not open a devtools socket to ws://127.0.0.1:9347/devtools/page/E2CD415F137A4282E602C784A636B795 after 3 attempts
+PROOF series second-press states= saved-pages=0
+PROOF series two-at-once both-arrived=yes second-refused-page=no grewA=yes grewB=yes both-named=yes second=present
+PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes
+PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=no tabs-restored=yes page-proof=no
+PROOF result page-guard=no
+PROOF result referer-maintab referer=yes
+PROOF result no-download card=no tab=no wire=no
+PROOF: FAIL - see the lines above for which fact did not hold
