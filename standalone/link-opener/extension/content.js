@@ -190,7 +190,9 @@
       opening.startsWith("<") || opening.includes("<!doctype html") || opening.includes("<html") ||
       /\.html?"/i.test(named) || /\.html?\s*$/i.test(named);
     if (looksPage) return { file: false, why: "page" };
-    return { file: true };
+    // The evidence travels with the verdict: the primed press is only allowed to take the page he is reading when the
+    // address answered as a file and said so with a status that only a file gets.
+    return { file: true, status: Number(res.status) || 0, type: type };
   }
 
   // A server's link to the file's own address: the server's page, then whatever form it puts up, until a page names
@@ -419,6 +421,8 @@
     const own = (s) => /(^|\.)arabseed\./i.test(hostOf(decodeWrapper(s.href)));
     const ranked = [site, ...q.servers.filter((s) => s !== site && own(s))];
     let file = "";
+    let fileStatus = 0;
+    let fileType = "";
     let lastWhy = "";
     for (const cand of ranked) {
       try {
@@ -428,13 +432,15 @@
         const probe = await probeFile(addr);
         if (!probe.file) { lastWhy = probe.why || "not-a-file"; continue; }
         file = addr;
+        fileStatus = probe.status || 0;
+        fileType = String(probe.type || "");
         break;
       } catch (err) {
         lastWhy = String((err && err.message) || err);
       }
     }
     if (!file) throw new Error(lastWhy || "not-a-file");
-    return file;
+    return { addr: file, status: fileStatus, type: fileType };
   }
 
     for (const q of qualities) {
@@ -457,10 +463,16 @@
         if (typeof chrome === "undefined" || !chrome.runtime || !chrome.runtime.id) return;
         priming = true;
         try {
-          const file = await resolveForQuality(q, button, state);
-          if (!file) return;
-          button.dataset.primed = file;
-          chrome.runtime.sendMessage({ type: "downseed-prime", url: file, referer: location.origin + "/", name: q.title || "" }).catch(() => {});
+          const r = await resolveForQuality(q, button, state);
+          if (!r || !r.addr) return;
+          // Not optional: the page he is reading is only given up for a file that proved it is one. A page, an unclear
+          // answer, or anything that is not 200/206 leaves the button unprimed, and the press falls back to the route it
+          // has always used - a background tab - where a wrong answer costs nothing of his.
+          if (!(r.status === 200 || r.status === 206)) return;
+          if (/^text\/html/i.test(r.type)) { setState(state, ""); return; }
+          button.dataset.primed = r.addr;
+          button.dataset.primeAt = String(Date.now());
+          chrome.runtime.sendMessage({ type: "downseed-prime", url: r.addr, referer: location.origin + "/", name: q.title || "" }).catch(() => {});
         } catch { /* the press will try again and say what went wrong */ }
         finally { priming = false; }
       };
@@ -478,7 +490,8 @@
         // Primed: the address is already resolved and the referer rule is already armed, so this click can do what the
         // site's own button does - navigate the page it was made on, inside the gesture, with no await in between. That
         // is the only way the request carries Sec-Fetch-User and looks like a download he started himself.
-        if (button.dataset.primed) {
+        const primedAt = Number(button.dataset.primeAt || 0);
+        if (button.dataset.primed && Date.now() - primedAt < 120000) {
           const primed = button.dataset.primed;
           button.disabled = true;
           setState(state, "بنحمّل الملف…");
@@ -501,7 +514,7 @@
         }, 45000);
         try {
           if (typeof chrome === "undefined" || !chrome.runtime || !chrome.runtime.id) throw new Error("no-extension-context");
-          const file = button.dataset.primed || await resolveForQuality(q, button, state);
+          const file = (await resolveForQuality(q, button, state)).addr;
           // One check that the address answers with a file and not a page, and then the tab is pointed at it: the
           // download is the browser's from that moment - its folder, its name, its own download manager. Nothing here
           // watches it, renames it, moves it or keeps a second progress bar for it.
