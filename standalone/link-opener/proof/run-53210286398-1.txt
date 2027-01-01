@@ -1,0 +1,239 @@
+run-id=53210286398 index=1 started=2027-01-01T22:41:24.2291666Z secs=717.5 exit=1 verdict=FAIL zip=downseed-link-opener-2.1.19.zip
+# Downseed Link Opener - on the site's own pages
+run 2027-01-01 22:41:24 on runnervm8z2it
+
+PROOF runtime ps=7.6.11 clr=10.0.16 os=Microsoft Windows NT 10.0.26100.0
+PROOF zip name=downseed-link-opener-2.1.19.zip bytes=58886 sha256=2d40aaa456f1b07ff8eddf82a31f47bcaafdd4dacdc1c0d5b68c37dc9a65b70f entries=15 extension-name=Downseed Link Opener
+PROOF app installed=no processes=0
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=9356 downloads=D:\a\_temp\link-opener-site-dl-59b03b20af1e4af38b0252409e6ba774
+PROOF worker url=chrome-extension://ffimhgfnmgmjepelecdhkkbalcchmlig/background.js name=Downseed Link Opener
+PROOF downloads set=D:\a\_temp\link-opener-site-dl-59b03b20af1e4af38b0252409e6ba774 by=browser
+PROOF header-probe {"ruleBeforeFetch":1,"fetchReferer":"https://myseed.sbs/","ruleAfterFetch":1}
+PROOF header-probe-fetch-referer https://myseed.sbs/
+PROOF dlprobe httpbin {"ruleId":999001,"asked":"https://httpbin.org/headers","steps":["rule-added"],"ruleBefore":1,"id":1,"ruleAfter":1,"state":"complete","bytes":414,"finalUrl":"https://httpbin.org/headers","askedUrl":"https://httpbin.org/headers","file":"D:\\a\\_temp\\link-opener-site-dl-59b03b20af1e4af38b0252409e6ba774\\headers.json","redirected":false}
+PROOF dlprobe-result httpbin state=complete bytes=414 error= redirected=no rule-before=1 rule-after=1
+PROOF dlprobe-address httpbin asked=https://httpbin.org/headers final=https://httpbin.org/headers
+PROOF header-probe-body {   "headers": {     "Accept-Encoding": "gzip, deflate, br, zstd",     "Accept-Language": "en-US,en;q=0.9",     "Host": "httpbin.org",     "Priority": "u=4, i",     "Sec-Fetch-Dest": "empty",     "Sec-Fetch-Mode": "navigate",     "Sec-Fetch-Site": "cross-site",     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"   } } 
+PROOF header-probe-download-referer absent
+PROOF activation worker-nav body={"url":"https://httpbin.org/headers","has":false,"body":"{\n  \"headers\": {\n    \"Accept\": \"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7\",\n    \"Accept-Encoding\": \"gzip, deflate, br, zstd\",\n    \"Accept-Language\": \"en-US,en;q=0.9\",\n    \"Host\": \"httpbin.org\",\n    \"Priority\": \"u=0, i\",\n    \"Sec-Ch-Ua\": \"\\\"Microsoft Edge\\\";v=\\\"159\\\", \\\"Not/A)Brand\\\";v=\\\"8\\\", \\\"Chromium\\\";v=\\\"159\\\"\",\n    \"Sec-Ch-Ua-Mobile\": \"?0\",\n    \"Sec-Ch-Ua-Platform\": \"\\\"Windows\\\"\",\n    \"Sec-Fetch-Dest\": \"document\",\n    \"Sec-Fetch-Mode\": \"navigate\",\n    \"Sec-Fetch-Site\": \"none\",\n    \"Upgrade-Insecure-Requests\": \"1\",\n    \"User-Agent\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ("}
+PROOF activation worker-nav sec-fetch-user=no
+PROOF activation script-click sec-fetch-user=no landed=yes
+PROOF activation script-click body={"url":"https://httpbin.org/headers","has":false,"body":"{\n  \"headers\": {\n    \"Accept\": \"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7\",\n    \"Accept-Encoding\": \"gzip, deflate, br, zstd\",\n    \"Accept-Language\": \"en-US,en;q=0.9\",\n    \"Host\": \"httpbin.org\",\n    \"Priority\": \"u=0, i\",\n    \"Sec-Ch-Ua\": \"\\\"Microsoft Edge\\\";v=\\\"159\\\", \\\"Not/A)Brand\\\";v=\\\"8\\\", \\\"Chromium\\\";v=\\\"159\\\"\",\n    \"Sec-Ch-Ua-Mobile\": \"?0\",\n    \"Sec-Ch-Ua-Platform\": \"\\\"Windows\\\"\",\n    \"Sec-Fetch-Dest\": \"document\",\n    \"Sec-Fetch-Mode\": \"navigate\",\n    \"Sec-Fetch-Site\": \"cross-site\",\n    \"Upgrade-Insecure-Requests\": \"1\",\n    \"User-Agent\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/53"}
+PROOF activation mouse-click sec-fetch-user=yes landed=yes
+PROOF activation mouse-click body={"url":"https://httpbin.org/headers","has":true,"body":"{\n  \"headers\": {\n    \"Accept\": \"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7\",\n    \"Accept-Encoding\": \"gzip, deflate, br, zstd\",\n    \"Accept-Language\": \"en-US,en;q=0.9\",\n    \"Host\": \"httpbin.org\",\n    \"Priority\": \"u=0, i\",\n    \"Sec-Ch-Ua\": \"\\\"Microsoft Edge\\\";v=\\\"159\\\", \\\"Not/A)Brand\\\";v=\\\"8\\\", \\\"Chromium\\\";v=\\\"159\\\"\",\n    \"Sec-Ch-Ua-Mobile\": \"?0\",\n    \"Sec-Ch-Ua-Platform\": \"\\\"Windows\\\"\",\n    \"Sec-Fetch-Dest\": \"document\",\n    \"Sec-Fetch-Mode\": \"navigate\",\n    \"Sec-Fetch-Site\": \"cross-site\",\n    \"Sec-Fetch-User\": \"?1\",\n    \"Upgrade-Insecure-Requests\": \"1\",\n    \"User-Agent\": \"Mozilla/5.0 (Windows NT 10.0"}
+PROOF predicate case=1 want=refuse got=refuse why=name ok=yes
+PROOF predicate case=2 want=refuse got=refuse why=type ok=yes
+PROOF predicate case=3 want=refuse got=refuse why=size ok=yes
+PROOF predicate case=4 want=pass got=pass why=none ok=yes
+PROOF predicate case=5 want=pass got=pass why=none ok=yes
+PROOF predicate case=6 want=pass got=pass why=none ok=yes
+PROOF predicate case=7 want=pass got=pass why=none ok=yes
+PROOF predicate case=8 want=pass got=pass why=none ok=yes
+PROOF predicate all=yes
+PROOF site domain=https://myseed.sbs/
+PROOF site search=https://myseed.sbs/find/?word=%D9%81%D9%8A%D9%84%D9%85&type=movies cards=24
+PROOF site page=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-the-town-that-takes-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ mark=1 cards-tried=1
+PROOF site download-href=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-the-town-that-takes-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/
+PROOF site content-script=no-note body-children=37
+PROOF site mark-state exists=1 visible=1 rect=935,1160,36,36
+PROOF frame site-page path=D:\a\_temp\runs-53210286398\run-1\frame-site-page.png bytes=320021
+PROOF trace site-button sel=a[href*=download] x=852 y=304
+PROOF trace site #1 GET https://myseed.sbs/wp-content/themes/MySeed/assets/webfonts-m2/fa-brands-400.woff2?v=20261029 type=Font init=parser status=200 target=page https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-the-town-that-takes-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ from=-
+PROOF trace-hdr site #1 referer=https://myseed.sbs/wp-content/cache/autoptimize/css/autoptimize_ba81d56b4d449312b5b7bdea0b52d113.css | origin=https://myseed.sbs
+PROOF trace site #2 GET https://myseed.sbs/wp-content/themes/MySeed/assets/webfonts-m2/fa-light-300.woff2?v=20261029 type=Font init=parser status=200 target=page https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-the-town-that-takes-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ from=-
+PROOF trace-hdr site #2 referer=https://myseed.sbs/wp-content/cache/autoptimize/css/autoptimize_ba81d56b4d449312b5b7bdea0b52d113.css | origin=https://myseed.sbs
+PROOF trace site #3 GET https://myseed.sbs/wp-content/themes/MySeed/assets/webfonts-m2/fa-regular-400.woff2?v=20261029 type=Font init=parser status=200 target=page https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-the-town-that-takes-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ from=-
+PROOF trace-hdr site #3 referer=https://myseed.sbs/wp-content/cache/autoptimize/css/autoptimize_ba81d56b4d449312b5b7bdea0b52d113.css | origin=https://myseed.sbs
+PROOF trace site #4 GET https://myseed.sbs/wp-content/themes/MySeed/assets/webfonts-m2/fa-solid-900.woff2?v=20261029 type=Font init=parser status=200 target=page https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-the-town-that-takes-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ from=-
+PROOF trace-hdr site #4 referer=https://myseed.sbs/wp-content/cache/autoptimize/css/autoptimize_ba81d56b4d449312b5b7bdea0b52d113.css | origin=https://myseed.sbs
+PROOF trace site #5 GET https://myseed.sbs/wp-content/themes/MySeed/assets/fonts/Font-Bold.woff2 type=Font init=parser status=200 target=page https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-the-town-that-takes-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ from=-
+PROOF trace-hdr site #5 referer=https://myseed.sbs/wp-content/cache/autoptimize/css/autoptimize_ba81d56b4d449312b5b7bdea0b52d113.css | origin=https://myseed.sbs
+PROOF trace site #6 POST https://luugy.com/5/10957516/?oo=1&js_build=iclick-v1.2046.0&userId=08041e8a05174e40ff77ab8ea0e39283&fsa=3&dmn=bvtpk.com&tt=2&ix=0&tspl=355&cslt=0 type=XHR init=script status=204 target=page https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-the-town-that-takes-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ from=-
+PROOF trace-hdr site #6 referer=https://myseed.sbs/ | origin=https://myseed.sbs | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=cross-site | content-type=text/plain;charset=UTF-8 | accept=*/*
+PROOF trace site #7 GET chrome-extension://ffimhgfnmgmjepelecdhkkbalcchmlig/icons/icon32.png type=Image init=script status=200 target=page https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-the-town-that-takes-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ from=-
+PROOF trace-hdr site #7 referer=
+PROOF trace site total=7
+PROOF trace site file=D:\a\_temp\runs-53210286398\run-1\trace-site.json
+PROOF site qualities=[{"q":"تحميل 1080p","size":"1.20 GB · 4 سيرفرات"},{"q":"تحميل 720p","size":"596.14 MB · 4 سيرفرات"},{"q":"تحميل 480p","size":"337.94 MB · 4 سيرفرات"}]
+PROOF frame site-panel path=D:\a\_temp\runs-53210286398\run-1\frame-site-panel.png bytes=147208
+PROOF trace ours #1 GET https://myseed.sbs/category/dl/?r=485574057 type=Document init=other status=200 target=page  from=https://myseed.sbs/l/aHR0cHM6Ly9kLmFyYWJzZWVkLnRvcC9wZW9zc2diYmVycDQ=
+PROOF trace-hdr ours #1 referer=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-the-town-that-takes-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/
+PROOF trace ours #2 GET https://fonts.googleapis.com/css2?family=Righteous&display=swap type=Stylesheet init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #2 referer=https://myseed.sbs/ | sec-fetch-dest=style | sec-fetch-mode=no-cors | sec-fetch-site=cross-site | accept=text/css,*/*;q=0.1
+PROOF trace ours #3 GET https://bvtpk.com/tag.min.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #3 referer=https://myseed.sbs/
+PROOF trace ours #4 GET https://cdn.lordicon.com/rqmwejgl.json type=Fetch init=script status=200 target=page  from=-
+PROOF trace-hdr ours #4 referer=https://myseed.sbs/ | origin=https://myseed.sbs | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=cross-site | accept=*/*
+PROOF trace ours #5 GET https://cdn.lordicon.com/kamzpmlj.json type=Fetch init=script status=200 target=page  from=-
+PROOF trace-hdr ours #5 referer=https://myseed.sbs/ | origin=https://myseed.sbs | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=cross-site | accept=*/*
+PROOF trace ours #6 GET https://cdn.lordicon.com/dplhundz.json type=Fetch init=script status=200 target=page  from=-
+PROOF trace-hdr ours #6 referer=https://myseed.sbs/ | origin=https://myseed.sbs | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=cross-site | accept=*/*
+PROOF trace ours #7 GET https://cdn.lordicon.com/kuxgvkkj.json type=Fetch init=script status=200 target=page  from=-
+PROOF trace-hdr ours #7 referer=https://myseed.sbs/ | origin=https://myseed.sbs | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=cross-site | accept=*/*
+PROOF trace ours #8 GET https://myseed.sbs/dlz/fonts/Font-Medium.woff2 type=Font init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #8 referer=https://myseed.sbs/category/dl/?r=485574057 | origin=https://myseed.sbs | sec-fetch-dest=font | sec-fetch-mode=cors | sec-fetch-site=same-origin | accept=*/* | cookie=yes
+PROOF trace ours #9 GET https://myseed.sbs/dlz/fonts/Font-Bold.woff2 type=Font init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #9 referer=https://myseed.sbs/category/dl/?r=485574057 | origin=https://myseed.sbs | sec-fetch-dest=font | sec-fetch-mode=cors | sec-fetch-site=same-origin | accept=*/* | cookie=yes
+PROOF trace ours #10 GET https://myseed.sbs/dlz/webfonts/fa-light-300.woff2 type=Font init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #10 referer=https://myseed.sbs/dlz/css/all.css | origin=https://myseed.sbs | sec-fetch-dest=font | sec-fetch-mode=cors | sec-fetch-site=same-origin | accept=*/* | cookie=yes
+PROOF trace ours #11 GET https://myseed.sbs/dlz/webfonts/fa-solid-900.woff2 type=Font init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #11 referer=https://myseed.sbs/dlz/css/all.css | origin=https://myseed.sbs | sec-fetch-dest=font | sec-fetch-mode=cors | sec-fetch-site=same-origin | accept=*/* | cookie=yes
+PROOF trace ours #12 POST https://luugy.com/5/10957516/?oo=1&js_build=iclick-v1.2046.0&userId=08041e8a05174e40ff77ab8ea0e39283&fsa=3&dmn=bvtpk.com&tt=2&ix=0&tspl=1124&cslt=0 type=XHR init=script status=204 target=page  from=-
+PROOF trace-hdr ours #12 referer=https://myseed.sbs/ | origin=https://myseed.sbs | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=cross-site | content-type=text/plain;charset=UTF-8 | accept=*/*
+PROOF trace ours #13 GET chrome-extension://ffimhgfnmgmjepelecdhkkbalcchmlig/icons/icon32.png type=Image init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #13 referer=
+PROOF trace ours #14 GET https://myseed.sbs/dlz/favicon.ico type=Other init=other status=200 target=page  from=-
+PROOF trace-hdr ours #14 referer=https://myseed.sbs/category/dl/?r=485574057 | sec-fetch-dest=image | sec-fetch-mode=no-cors | sec-fetch-site=same-origin | accept=image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8 | cookie=yes
+PROOF trace ours total=14
+PROOF trace ours file=D:\a\_temp\runs-53210286398\run-1\trace-ours.json
+PROOF trace-diff press site=7 ours=14 only-site=6 only-ours=13
+PROOF trace-diff press only-site GET https://myseed.sbs/wp-content/themes/MySeed/assets/webfonts-m2/fa-regular-400.woff2?v=20261029
+PROOF trace-diff press only-site GET https://myseed.sbs/wp-content/themes/MySeed/assets/webfonts-m2/fa-brands-400.woff2?v=20261029
+PROOF trace-diff press only-site GET https://myseed.sbs/wp-content/themes/MySeed/assets/webfonts-m2/fa-light-300.woff2?v=20261029
+PROOF trace-diff press only-site GET https://myseed.sbs/wp-content/themes/MySeed/assets/webfonts-m2/fa-solid-900.woff2?v=20261029
+PROOF trace-diff press only-site GET https://myseed.sbs/wp-content/themes/MySeed/assets/fonts/Font-Bold.woff2
+PROOF trace-diff press only-site POST https://luugy.com/5/10957516/?oo=1&js_build=iclick-v1.2046.0&userId=08041e8a05174e40ff77ab8ea0e39283&fsa=3&dmn=bvtpk.com&tt=2&ix=0&tspl=355&cslt=0
+PROOF trace-diff press only-ours GET https://fonts.googleapis.com/css2?family=Righteous&display=swap
+PROOF trace-diff press only-ours GET https://cdn.lordicon.com/kamzpmlj.json
+PROOF trace-diff press only-ours GET https://bvtpk.com/tag.min.js
+PROOF trace-diff press only-ours GET https://myseed.sbs/dlz/favicon.ico
+PROOF trace-diff press only-ours GET https://myseed.sbs/dlz/fonts/Font-Bold.woff2
+PROOF trace-diff press only-ours GET https://myseed.sbs/dlz/webfonts/fa-light-300.woff2
+PROOF trace-diff press only-ours GET https://cdn.lordicon.com/dplhundz.json
+PROOF trace-diff press only-ours GET https://cdn.lordicon.com/rqmwejgl.json
+PROOF trace-diff press only-ours GET https://myseed.sbs/dlz/fonts/Font-Medium.woff2
+PROOF trace-diff press only-ours GET https://myseed.sbs/category/dl/?r=485574057
+PROOF trace-diff press only-ours GET https://cdn.lordicon.com/kuxgvkkj.json
+PROOF trace-diff press only-ours POST https://luugy.com/5/10957516/?oo=1&js_build=iclick-v1.2046.0&userId=08041e8a05174e40ff77ab8ea0e39283&fsa=3&dmn=bvtpk.com&tt=2&ix=0&tspl=1124&cslt=0
+PROOF trace-diff press only-ours GET https://myseed.sbs/dlz/webfonts/fa-solid-900.woff2
+PROOF trace-diff press differs GET chrome-extension://ffimhgfnmgmjepelecdhkkbalcchmlig/icons/icon32.png :: initiator :: site=script :: ours=parser
+PROOF trace-diff press differing=1
+PROOF chain landed=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-the-town-that-takes-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/
+PROOF host-html url=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-the-town-that-takes-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/ bytes=20000 file=D:\a\_temp\runs-53210286398\run-1\host-page.html
+PROOF host-shape PRESS | div.content__wrapper > header.site__header > div.logo__and__bars > a.site__logo | ماي سيد MySeedاسرع موقع فـــــي مـــصـــ | href=https://myseed.sbs/ | host=myseed.sbs | external=no
+PROOF host-shape PRESS | div.content__wrapper > header.site__header > div.header__left > a.guest__anchor.register | مضاف حديثا | href=https://myseed.sbs/recently/ | host=myseed.sbs | external=no
+PROOF host-shape PRESS | div.content__wrapper > header.site__header > div.header__left > a.guest__anchor | تريند | href=https://myseed.sbs/trend/ | host=myseed.sbs | external=no
+PROOF host-shape PRESS | div.content__wrapper > header.site__header > div.header__left > a.guest__anchor.myseed-facebook-btn | فيسبوك | href=https://www.facebook.com/groups/1113846707865426/ | host=www.facebook.com | external=yes
+PROOF host-shape PRESS | body.rtl.wp-singular > div#myseed-homepage-wrap > div.myseed-homepage-box > button#myseed-set-homepage | اجعلها صفحتي الرئيسية | href= | host=myseed.sbs | external=no
+PROOF host-shape PRESS | body.rtl.wp-singular > div#myseed-homepage-wrap > div.myseed-homepage-box > button#myseed-homepage-close | × | href= | host=myseed.sbs | external=no
+PROOF host-shape PRESS | html.as-r9-js > body.rtl.wp-singular > button#AS_Main_Drawer_Toggle |  | href= | host=myseed.sbs | external=no
+PROOF host-shape PRESS | html.as-r9-js > body.rtl.wp-singular > nav#AS_Main_Drawer > button.as-main-drawer-close | × | href= | host=myseed.sbs | external=no
+PROOF host-shape PRESS | nav#AS_Main_Drawer > ul.as-main-drawer-list > li > a | الرئيسية | href=https://myseed.sbs/ | host=myseed.sbs | external=no
+PROOF host-shape PRESS | nav#AS_Main_Drawer > ul.as-main-drawer-list > li > a | تصفح الموقع | href=https://myseed.sbs/main/ | host=myseed.sbs | external=no
+PROOF host-shape PRESS | nav#AS_Main_Drawer > ul.as-main-drawer-list > li > a | الأفلام | href=https://myseed.sbs/movies/ | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | أفلام نتفليكس | href=https://myseed.sbs/category/netflix/netflix-movies/ | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | أفلام أجنبية | href=https://myseed.sbs/category/foreign-movies/ | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | أفلام آسيوية | href=https://myseed.sbs/category/asian-movies/ | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | أفلام تركية | href=https://myseed.sbs/category/turkish-movies/ | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | أفلام عربية | href=https://myseed.sbs/category/arabic-movies/ | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | أفلام كلاسيكية | href=https://myseed.sbs/category/%d8%a7%d9%81%d9%84%d8%a7%d9%85-%d9%83%d9%84%d8%a7%d8%b3%d9%8a% | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | أفلام مدبلجة | href=https://myseed.sbs/category/dubbed-movies/ | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | أفلام هندية | href=https://myseed.sbs/category/indian-movies/ | host=myseed.sbs | external=no
+PROOF host-shape PRESS | nav#AS_Main_Drawer > ul.as-main-drawer-list > li > a | tv-television Created with Sketch Beta.  | href=https://myseed.sbs/series/ | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | مسلسلات نتفليكس | href=https://myseed.sbs/category/netflix/netflix-series/ | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | مسلسلات أجنبية | href=https://myseed.sbs/category/foreign-series/ | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | مسلسلات تركية | href=https://myseed.sbs/category/turkish-series/ | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | مسلسلات عربية | href=https://myseed.sbs/category/arabic-series/ | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | مسلسلات كرتون | href=https://myseed.sbs/category/cartoon-series/ | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | مسلسلات كورية | href=https://myseed.sbs/category/%d9%85%d8%b3%d9%84%d8%b3%d9%84%d8%a7%d8%aa-%d9%83%d9%88%d8%b1% | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | مسلسلات مدبلجة | href=https://myseed.sbs/category/dubbed-series/ | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | مسلسلات مصريه | href=https://myseed.sbs/category/%d9%85%d8%b3%d9%84%d8%b3%d9%84%d8%a7%d8%aa-%d9%85%d8%b5%d8%b1% | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | مسلسلات هندية | href=https://myseed.sbs/category/%d9%85%d8%b3%d9%84%d8%b3%d9%84%d8%a7%d8%aa-%d9%87%d9%86%d8%af% | host=myseed.sbs | external=no
+PROOF host-shape PRESS | nav#AS_Main_Drawer > ul.as-main-drawer-list > li > a | رمضان | href=https://myseed.sbs/category/%d9%85%d8%b3%d9%84%d8%b3%d9%84%d8%a7%d8%aa-%d8%b1%d9%85%d8%b6% | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | مسلسلات رمضان 2026 | href=https://myseed.sbs/category/%d9%85%d8%b3%d9%84%d8%b3%d9%84%d8%a7%d8%aa-%d8%b1%d9%85%d8%b6% | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | مسلسلات رمضان 2025 | href=https://myseed.sbs/category/%d9%85%d8%b3%d9%84%d8%b3%d9%84%d8%a7%d8%aa-%d8%b1%d9%85%d8%b6% | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | مسلسلات رمضان 2024 | href=https://myseed.sbs/category/%d9%85%d8%b3%d9%84%d8%b3%d9%84%d8%a7%d8%aa-%d8%b1%d9%85%d8%b6% | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | مسلسلات رمضان 2023 | href=https://myseed.sbs/category/%d9%85%d8%b3%d9%84%d8%b3%d9%84%d8%a7%d8%aa-%d8%b1%d9%85%d8%b6% | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | مسلسلات رمضان 2022 | href=https://myseed.sbs/category/%d9%85%d8%b3%d9%84%d8%b3%d9%84%d8%a7%d8%aa-%d8%b1%d9%85%d8%b6% | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | مسلسلات رمضان 2021 | href=https://myseed.sbs/category/%d9%85%d8%b3%d9%84%d8%b3%d9%84%d8%a7%d8%aa-%d8%b1%d9%85%d8%b6% | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | مسلسلات رمضان 2020 | href=https://myseed.sbs/category/%d9%85%d8%b3%d9%84%d8%b3%d9%84%d8%a7%d8%aa-%d8%b1%d9%85%d8%b6% | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | مسلسلات رمضان 2019 | href=https://myseed.sbs/category/%d9%85%d8%b3%d9%84%d8%b3%d9%84%d8%a7%d8%aa-%d8%b1%d9%85%d8%b6% | host=myseed.sbs | external=no
+PROOF host-shape PRESS | nav#AS_Main_Drawer > ul.as-main-drawer-list > li > a | .c{fill:none;stroke:#ffffff;stroke-linec | href=# | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | أفلام أنيميشن | href=https://myseed.sbs/category/animation-movies/ | host=myseed.sbs | external=no
+PROOF host-shape PRESS | li > ul.submenu__ul > li > a | مسلسلات كرتون | href=https://myseed.sbs/category/cartoon-series/ | host=myseed.sbs | external=no
+PROOF host-shape COUNT | body.rtl.wp-singular > div.content__wrapper > header.site__header > style | .site__header .heade
+PROOF host-shape COUNT | html.as-r9-js > body.rtl.wp-singular > style#arabseed-premium-header-menu-2026 | @media (min-width:11
+PROOF host-shape COUNT | html.as-r9-js > body.rtl.wp-singular > style#arabseed-main-drawer-menu-style | #AS_Main_Drawer_Togg
+PROOF host-shape COUNT | html.as-r9-js > body.rtl.wp-singular > style | .ms-brand-note{--ms-
+PROOF host-shape COUNT | html.as-r9-js > body.rtl.wp-singular > root > style | .download_watch_cta{
+PROOF host-shape COUNT | li.box__xs__2.box__sm__2 > div.item__contents > a.movie__block > div.post__ratings | 6
+PROOF echo base=http://127.0.0.1:9447 referer=http://127.0.0.1:9447/page
+PROOF echo browser-cmdline="C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --load-extension=D:\a\_temp\link-opener-site-18cf5904010e4d309e1abc400818a6b7 --disable-extensions-except=D:\a\_temp\link-opener-site-18cf5904010e4d309e1abc400818a6b7 --user-data-dir=D:\a\_temp\link-opener-site-profile-87268380eb3d499886c23b36571cfd33 --remote-debugging-port=9347 --no-first-run --no-default-browser-check --disable-component-update --remote-allow-origins=* --enable-logging=stderr about:blank
+PROOF echo listening=9447
+PROOF primed gate=no probe=none
+PROOF echo site-path page=1 link=box-ok
+PROOF echo site-path after=http://127.0.0.1:9447/page
+PROOF echo rule=armed
+PROOF echo our-path button={"primed":true,"probe":"none","label":"افتح","x":605,"y":1088,"w":51,"h":32,"vh":608}
+PROOF echo our-path after=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-the-town-that-takes-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
+PROOF activation primed-click sec-fetch-user=no landed=no
+PROOF echo table=incomplete site-arrived=yes ours-arrived=no paths=[/page,/favicon.ico,/site,/ping]
+PROOF site press=pressed تحميل 480p
+PROOF site card-after-press=["","","رايحين سيرفر الموقع…"] tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-the-town-that-takes-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/ rows=3
+PROOF activation site-press=unknown
+PROOF site kept card=no tab=no rows=yes expected-tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-the-town-that-takes-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
+PROOF site page-kept=no
+PROOF site tabs before=2 after=2 restored-after=0s
+PROOF site resolved host=127.0.0.1 name=echo-4.txt
+PROOF download file=echo-4.txt state=complete bytes=707 total=707 url=http://127.0.0.1:9447/site
+PROOF diag site []
+PROOF addrprobe film {"ruleId":999004,"asked":"http://127.0.0.1:9447/site","bare":{"status":0,"error":"Failed to fetch"},"ruled":{"status":0,"error":"Failed to fetch"}}
+PROOF addrprobe-bare film status=0 headers=null
+PROOF addrprobe-bare-body film 
+PROOF addrprobe-ruled film status=0
+PROOF dlprobe film {"ruleId":999002,"asked":"http://127.0.0.1:9447/site","steps":["rule-added"],"ruleBefore":1,"id":3,"ruleAfter":1,"state":"interrupted","error":"NETWORK_FAILED","bytes":0,"finalUrl":"http://127.0.0.1:9447/site","askedUrl":"http://127.0.0.1:9447/site","file":"D:\\a\\_temp\\link-opener-site-dl-59b03b20af1e4af38b0252409e6ba774\\site","redirected":false}
+PROOF dlprobe-result film state=interrupted bytes=0 error=NETWORK_FAILED redirected=no rule-before=1 rule-after=1
+PROOF dlprobe-address film asked=http://127.0.0.1:9447/site final=http://127.0.0.1:9447/site
+PROOF frame site-download path=D:\a\_temp\runs-53210286398\run-1\frame-site-download.png bytes=146223
+PROOF site card-final=["","","رايحين سيرفر الموقع…"]
+PROOF worker awake=yes
+PROOF guard inject=worker-gone started= url=http://127.0.0.1:9452/liar.mp4
+PROOF guard press=pressed
+PROOF guard card=["","رايحين سيرفر الموقع…","رايحين سيرفر الموقع…"]
+PROOF guard downloads=
+PROOF guard disk=nothing
+PROOF worker awake=yes
+PROOF nodl inject=worker-gone started= url=http://127.0.0.1:9451/hang
+PROOF nodl press=pressed
+PROOF nodl card=["رايحين سيرفر الموقع…","رايحين سيرفر الموقع…","رايحين سيرفر الموقع…"]
+PROOF nodl tab=closed
+PROOF worker awake=yes
+PROOF cancel inject=worker-gone started= url=http://127.0.0.1:9453/slow.bin
+PROOF cancel press=no-button
+PROOF cancel t8=
+PROOF cancel download=
+PROOF cancel card=["رايحين سيرفر الموقع…","رايحين سيرفر الموقع…","رايحين سيرفر الموقع…"]
+PROOF cancel disk=nothing
+PROOF download ui=closed
+PROOF download after-tab-closed state=complete bytes=707 before=707 grew=yes alive=yes
+PROOF disk file=echo-4.txt bytes=707
+PROOF referer-maintab open={"ok":true,"tabId":1916769684}
+PROOF referer-maintab body={   "headers": {     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",     "Accept-Encoding": "gzip, deflate, br, zstd",     "Accept-Language": "en-US,en;q=0.9",     "Host": "httpbin.org",     "Priorit
+PROOF referer-maintab referer=https://myseed.sbs/
+PROOF series search=https://myseed.sbs/find/?word=%D9%85%D8%B3%D9%84%D8%B3%D9%84&type=series episodes=20
+PROOF series page=https://myseed.sbs/%d8%a8%d8%b1%d9%86%d8%a7%d9%85%d8%ac-%d8%af%d9%88%d9%84%d8%a9-%d8%a7%d9%84%d8%aa%d9%84%d8%a7%d9%88%d8%a9-s2-eps15/ mark=1 title=برنامج دولة التلاوة الموسم الثاني الحلقة 15 الخامسة عشر
+PROOF frame series-page path=D:\a\_temp\runs-53210286398\run-1\frame-series-page.png bytes=397685
+PROOF series episode where=الحلقة 15 · التحميل المباشر qualities=[{"q":"تحميل","size":"صفحة التحميل"}]
+PROOF frame series-panel path=D:\a\_temp\runs-53210286398\run-1\frame-series-panel.png bytes=397685
+PROOF series back=back
+PROOF series list count=11 rows=["الحلقة 1","الحلقة 2","الحلقة 3","الحلقة 4","الحلقة 5","الحلقة 8","الحلقة 9","الحلقة 12","الحلقة 13","الحلقة 14","الحلقة 15"]
+PROOF frame series-list path=D:\a\_temp\runs-53210286398\run-1\frame-series-list.png bytes=391025
+PROOF series pick=picked الحلقة 1
+PROOF series picked where=الحلقة 1 · التحميل المباشر qualities=[{"q":"تحميل","size":"صفحة التحميل"}]
+PROOF frame series-picked path=D:\a\_temp\runs-53210286398\run-1\frame-series-picked.png bytes=397685
+PROOF series press=pressed تحميل
+PROOF series card-after-press=[] tab=https://myseed.sbs/%d8%a8%d8%b1%d9%86%d8%a7%d9%85%d8%ac-%d8%af%d9%88%d9%84%d8%a9-%d8%a7%d9%84%d8%aa%d9%84%d8%a7%d9%88%d8%a9-s2-eps15/download/ rows=0 picked-rows=0 expected-tab=https://myseed.sbs/%d8%a8%d8%b1%d9%86%d8%a7%d9%85%d8%ac-%d8%af%d9%88%d9%84%d8%a9-%d8%a7%d9%84%d8%aa%d9%84%d8%a7%d9%88%d8%a9-s2-eps15/
+PROOF activation series-press=unknown
+PROOF series kept card=no tab=no rows=no
+PROOF series page-kept=no
+PROOF series tabs before=5 after=5 restored-after=0s
+PROOF series waiting states=[]
+PROOF downloads-all=[{"id":2,"state":"complete","bytes":707,"name":"D:\\a\\_temp\\link-opener-site-dl-59b03b20af1e4af38b0252409e6ba774\\echo-4.txt","url":"http://127.0.0.1:9447/site"}]
+PROOF on-disk=D:\a\_temp\link-opener-site-dl-59b03b20af1e4af38b0252409e6ba774\echo-4.txt:707
+PROOF series error=no series download appeared in the browser (panel says: []) (worker says: null) (worker-target: yes)
+PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes
+PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=no kept-after-close=no two-at-once=no card=no page-kept=no tabs-restored=yes page-proof=no
+PROOF result page-guard=no
+PROOF result referer-maintab referer=yes
+PROOF result no-download card=no tab=no wire=no
+PROOF: FAIL - see the lines above for which fact did not hold
