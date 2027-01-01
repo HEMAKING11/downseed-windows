@@ -40,6 +40,24 @@ function stripStringsAndComments(src) {
   while (i < src.length) {
     const c = src[i];
     const n = src[i + 1];
+    // A slash is a regex when what comes before it cannot end an expression. Getting this wrong is worse than not
+    // having the check: a regex read as a comment swallows the rest of the line, and the names on it look undefined.
+    if (c === "/" && n !== "/" && n !== "*") {
+      const before = out.replace(/\s+$/, "").slice(-1);
+      const startsRegex = before === "" || "([{=,:;!&|?+-*%~^<>".includes(before) || /\breturn$/.test(out.replace(/\s+$/, ""));
+      if (startsRegex) {
+        i++;
+        while (i < src.length) {
+          if (src[i] === "\\") { i += 2; continue; }
+          if (src[i] === "/") { i++; break; }
+          if (src[i] === "\n") { break; }
+          i++;
+        }
+        while (i < src.length && /[a-z]/i.test(src[i])) i++;
+        out += " ";
+        continue;
+      }
+    }
     if (c === "/" && n === "/") { while (i < src.length && src[i] !== "\n") i++; continue; }
     if (c === "/" && n === "*") { i += 2; while (i < src.length && !(src[i] === "*" && src[i + 1] === "/")) i++; i += 2; continue; }
     if (c === '"' || c === "'" || c === "`") {

@@ -623,8 +623,10 @@
             link.click();
             return;
           }
-          setState(state, "الجودة دي مش على صفحة التحميل. مفيش حاجة اتعملت.");
-          return;
+          // No server link on this page for that quality: this is not the site's own chain, so the press falls through
+          // to the route that handles every other page - a fixture, a mirror, somebody else's site. Saying "not on the
+          // download page" here would be true of our page and false of theirs.
+
         }
         const dl = downloadHref();
         if (dl) {
