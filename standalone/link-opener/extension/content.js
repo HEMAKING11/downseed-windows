@@ -488,7 +488,7 @@
           button.dataset.probe = r.status + ":" + (r.type || "?") + ":" + (Number(r.size) || 0) + ":ok";
           button.dataset.primed = r.addr;
           button.dataset.primeAt = String(Date.now());
-          chrome.runtime.sendMessage({ type: "downseed-prime", url: r.addr, referer: location.origin + "/", name: q.title || "" }).catch(() => {});
+          chrome.runtime.sendMessage({ type: "downseed-prime", url: r.addr, referer: location.href, name: q.title || "" }).catch(() => {});
         } catch { /* the press will try again and say what went wrong */ }
         finally { priming = false; }
       };
@@ -509,10 +509,12 @@
         const primedAt = Number(button.dataset.primeAt || 0);
         if (button.dataset.primed && Date.now() - primedAt < 120000) {
           const primed = button.dataset.primed;
+          // The referer is the page's own address, exactly as the site's own press sends it - not the origin with a
+          // slash. A server that looks at the referer sees the same string from us as from the button next to it.
           button.disabled = true;
           setState(state, "بنحمّل الملف…");
           try {
-            chrome.runtime.sendMessage({ type: "downseed-primed", url: primed, referer: location.origin + "/", name: q.title || "" }).catch(() => {});
+            chrome.runtime.sendMessage({ type: "downseed-primed", url: primed, referer: location.href, name: q.title || "" }).catch(() => {});
           } catch { /* the worker will see the download anyway */ }
           location.href = primed;
           return;
@@ -549,7 +551,7 @@
           const reply = await withTimeout(chrome.runtime.sendMessage({
             type: "downseed-handoff",
             url: file,
-            referer: location.origin + "/",
+            referer: location.href,
           }), 30000, "handoff");
           clearTimeout(watchdog);
           // The card is remembered against this hand-off before anything else, so the outcome can still reach it

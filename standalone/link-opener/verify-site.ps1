@@ -807,7 +807,7 @@ function Test-SlowBody([string]$PanelWs) {
 })()
 "@
     $said = ''
-    try { $said = Worker-Eval $inject } catch { $said = 'unreadable' }
+    try { $said = Worker-Eval-Async $inject } catch { $said = 'unreadable' }
     Say ("PROOF cancel inject={0} url=http://127.0.0.1:{1}/slow.bin" -f $said, $port)
     $press = ''
     try { $press = Invoke-CdpEval $PanelWs "(() => { const b = [...document.querySelectorAll('.ds-row .ds-go')].filter(x => !x.disabled).pop(); if (!b) return 'no-button'; b.click(); return 'pressed'; })()" } catch { }
@@ -883,7 +883,7 @@ function Test-GuardCatchesPage([string]$PanelWs) {
 })()
 "@
     $said = ''
-    try { $said = Worker-Eval $inject } catch { $said = 'unreadable' }
+    try { $said = Worker-Eval-Async $inject } catch { $said = 'unreadable' }
     Say ("PROOF guard inject={0} url=http://127.0.0.1:{1}/liar.mp4" -f $said, $port)
     $press = ''
     try { $press = Invoke-CdpEval $PanelWs "(() => { const b = [...document.querySelectorAll('.ds-row .ds-go')].filter(x => !x.disabled).pop(); if (!b) return 'no-button'; b.click(); return 'pressed'; })()" } catch { }
@@ -941,7 +941,7 @@ function Test-CardTruth([string]$PanelWs) {
 })()
 "@
     $said = ''
-    try { $said = Worker-Eval $inject } catch { $said = 'unreadable' }
+    try { $said = Worker-Eval-Async $inject } catch { $said = 'unreadable' }
     Say ("PROOF nodl inject={0} url=http://127.0.0.1:{1}/hang" -f $said, $port)
     # A quality that has not been pressed yet, so the press is a real one and not a disabled button.
     $press = ''
@@ -980,7 +980,7 @@ function Test-PageIsNotADelivery([string]$PageWs, [string]$PageUrl) {
 "@
     $proofStart = Get-Date
     $said = ""
-    try { $said = Worker-Eval $inject } catch { $said = "unreadable: " + (($_.Exception.Message) -replace '[\r\n]+', ' ') }
+    try { $said = Worker-Eval-Async $inject } catch { $said = "unreadable: " + (($_.Exception.Message) -replace '[\r\n]+', ' ') }
     Say ("PROOF pageproof inject={0}" -f $said)
     if ($said -ne 'injected') { return }
     # The socket this row was opened with is not always the socket that is still alive by the time the proof runs: the
@@ -1154,6 +1154,23 @@ function Get-OurWorker() {
         try { if ((Invoke-CdpEval $c.webSocketDebuggerUrl 'chrome.runtime.getManifest().name') -eq $want) { return $c } } catch { }
     }
     return $null
+}
+
+# A worker does not answer an awaited promise the way a page does: the evaluate comes back with the promise itself and
+# no value, which is why three injections printed an empty line on a worker that was demonstrably awake. So the work is
+# started without waiting, its answer is left in a global, and a plain read collects it. Nothing here depends on the
+# worker supporting an awaited evaluate.
+function Worker-Eval-Async([string]$expr) {
+    $kick = "globalThis.__p = 'pending'; Promise.resolve().then(function () { return (" + $expr + "); }).then(function (v) { globalThis.__p = (typeof v === 'string' && v) ? v : 'ok'; }, function (e) { globalThis.__p = 'failed: ' + String((e && e.message) || e); }); 'started'"
+    $started = ''
+    try { $started = Worker-Eval $kick } catch { $started = '' }
+    for ($i = 0; $i -lt 40; $i++) {
+        Start-Sleep -Milliseconds 250
+        $v = ''
+        try { $v = Worker-Eval "globalThis.__p" } catch { $v = '' }
+        if ($v -and $v -ne 'pending') { return $v }
+    }
+    return ("timeout started=" + $started)
 }
 
 function Worker-Eval([string]$expr) {
