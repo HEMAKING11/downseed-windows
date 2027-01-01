@@ -339,7 +339,87 @@ function Test-PagePredicate() {
     if ($all) { $script:predicateOk = $true }
 }
 
-function Test-DownloadReferer() {
+function Test-Activation() {
+    $echo = 'https://httpbin.org/headers'
+    $read = @'
+(() => {
+  const t = document.body ? (document.body.innerText || '') : '';
+  const has = /"Sec-Fetch-User"\s*:\s*"\?1"/.test(t);
+  return JSON.stringify({ url: location.href, has: has, body: t.slice(0, 700) });
+})()
+'@
+    # 1. a navigation the worker starts, which is what the product does today
+    $one = ""
+    try { $one = Worker-Eval ("chrome.tabs.create({ url: '" + $echo + "', active: false }).then(t => String(t.id))") } catch { $one = "" }
+    $said = "unknown"
+    if ($one) {
+        $target = ""
+        for ($k = 0; $k -lt 20; $k++) {
+            Start-Sleep -Milliseconds 600
+            $target = @(Get-Targets | Where-Object { $_.type -eq 'page' -and $_.url -match 'httpbin\.org/headers' }) | Select-Object -First 1
+            if ($target) { break }
+        }
+        if ($target) {
+            $r = ""
+            try { $r = Invoke-CdpEval $target.webSocketDebuggerUrl $read } catch { $r = "" }
+            if ($r -match '"has":true') { $said = "yes" } elseif ($r) { $said = "no" }
+            Say ("PROOF activation worker-nav body={0}" -f $r)
+        }
+        try { $null = Worker-Eval ("chrome.tabs.remove(" + [int]$one + ").then(() => 'closed')") } catch { }
+    }
+    Say ("PROOF activation worker-nav sec-fetch-user={0}" -f $said)
+
+    # 2. and 3. the same navigation started from inside the page: once by script, once by a real mouse click
+    foreach ($how in @('script', 'mouse')) {
+        $fresh = $null
+        try { $fresh = Invoke-RestMethod -Uri ("http://127.0.0.1:$Port/json/new?" + [uri]::EscapeUriString('about:blank')) -Method Put -TimeoutSec 10 } catch { $fresh = $null }
+        if (-not $fresh -or -not $fresh.webSocketDebuggerUrl) { Say ("PROOF activation {0} tab=unavailable" -f $how); continue }
+        $fws = [string]$fresh.webSocketDebuggerUrl
+        Start-Sleep -Milliseconds 400
+        $null = Invoke-CdpEval $fws ("document.body.innerHTML = '<a id=`"x`" href=`"" + $echo + "`" style=`"display:inline-block;padding:40px;background:#eee`">go</a>'; 'ok'")
+        Start-Sleep -Milliseconds 300
+        if ($how -eq 'script') {
+            $null = Invoke-CdpEval $fws "document.getElementById('x').click(); 'clicked'"
+        } else {
+            $box = Invoke-CdpEval $fws "JSON.stringify(document.getElementById('x').getBoundingClientRect())"
+            $b = $null
+            try { $b = $box | ConvertFrom-Json } catch { $b = $null }
+            if ($b) {
+                $cx = [double]$b.x + ([double]$b.width / 2)
+                $cy = [double]$b.y + ([double]$b.height / 2)
+                try { $null = Invoke-Cdp $fws 'Input.dispatchMouseEvent' @{ type = 'mousePressed'; x = $cx; y = $cy; button = 'left'; clickCount = 1 } } catch { }
+                Start-Sleep -Milliseconds 80
+                try { $null = Invoke-Cdp $fws 'Input.dispatchMouseEvent' @{ type = 'mouseReleased'; x = $cx; y = $cy; button = 'left'; clickCount = 1 } } catch { }
+            } else { Say ("PROOF activation {0} box=unreadable" -f $how) }
+        }
+        $got = ""
+        for ($k = 0; $k -lt 25; $k++) {
+            Start-Sleep -Milliseconds 600
+            try { $got = Invoke-CdpEval $fws "location.href" } catch { $got = "" }
+            if ($got -match 'httpbin\.org/headers') { break }
+        }
+        $r = ""
+        try { $r = Invoke-CdpEval $fws $read } catch { $r = "" }
+        $said = "unknown"
+        if ($r -match '"has":true') { $said = "yes" } elseif ($r) { $said = "no" }
+        Say ("PROOF activation {0}-click sec-fetch-user={1} landed={2}" -f $how, $said, $(if ($got -match 'httpbin') { 'yes' } else { 'no' }))
+        Say ("PROOF activation {0}-click body={1}" -f $how, $r)
+        try { $null = Invoke-RestMethod -Uri ("http://127.0.0.1:$Port/json/close/" + [string]$fresh.id) -TimeoutSec 5 } catch { }
+    }
+}
+
+# What the last press recorded about its own activation, read off the panel. A scripted press says no; a real one says
+# yes; a page with no activation API says unknown.function Say-Activation([string]$ws, [string]$label) {
+    $v = ""
+    try { $v = Invoke-CdpEval $ws "(() => { const all = [...document.querySelectorAll('[data-user-active]')]; return all.length ? all[all.length - 1].dataset.userActive : 'unknown'; })()" } catch { $v = "unknown" }
+    Say ("PROOF activation {0}-press={1}" -f $label, $v)
+}
+
+# The guard that decides whether a download is a page, tested as what it is: a function of four facts, run inside the
+# shipped worker, one line per case. Hema's case is case 2 - the file's own name, an HTML type, 564 bytes where the probe
+# measured 715 MB - and case 3 is the same page typed as a binary, which is the liar that beats a name check and a type
+# check both. Cases 4 and 5 are real downloads and must never be cancelled. This proves the logic; it cannot prove that
+# Chrome on his machine reports a refusal page the way we expect, and that is said rather than implied.function Test-DownloadReferer() {
     $rid = 999001
     $url = 'https://httpbin.org/headers'
     $expr = @"
@@ -712,6 +792,8 @@ try {
     # --- can a download carry the referer at all ---------------------------------------------------------------
     # Asked before the site is touched, and answered by a file rather than by an opinion: see Test-DownloadReferer.
     Test-DownloadReferer
+    # Whether a navigation carries user activation, from the request's own headers.
+    Test-Activation
     # The guard that refuses a page arriving as a download, tested as a function of four facts, five lines per row.
     Test-PagePredicate
 
@@ -805,6 +887,7 @@ try {
         $tabAfter = Get-PageUrl $ws
         $rowsAfter = Invoke-CdpEval $ws "document.querySelectorAll('.ds-row').length"
         Say "PROOF site card-after-press=$cardAfter tab=$tabAfter rows=$rowsAfter"
+        Say-Activation $ws 'site' 
         if ($cardAfter -match 'اتسلم للمتصفح') { $script:cardOk = $true }
         # The page he was working through has to still be the page he is on, card and all: losing it on every press
         # would make an episode-by-episode session unusable even when every download succeeds.
@@ -1065,6 +1148,7 @@ try {
         $sTabOk = ($sTab -eq $epUrl)
         $sRowsOk = ([int]$sRows -gt 0)
         Say "PROOF series card-after-press=$sCard tab=$sTab rows=$sRows picked-rows=$sRowsPicked expected-tab=$epUrl"
+        Say-Activation $sws 'series' 
         # Which of the three failed, by name: a bare page-kept=no sent us looking for a cause we could not read back.
         Say ("PROOF series kept card={0} tab={1} rows={2}" -f $(if ($sCardOk) { 'yes' } else { 'no' }), $(if ($sTabOk) { 'yes' } else { 'no' }), $(if ($sRowsOk) { 'yes' } else { 'no' }))
         if ($sCardOk -and $sTabOk -and $sRowsOk) { $script:seriesPageOk = $true }
