@@ -342,7 +342,10 @@
   function place() {
     // Anchored to the page's own download block when it has one; a fixed pill otherwise, so a layout change costs
     // the anchor and not the feature.
-    const anchor = document.querySelector(".as-download-quality-head") ||
+    // The page's own download link is the anchor now: the site took the quality block off the film page, and the link is
+    // the one thing on it that leads to the qualities. The old block stays as the second choice, for the day it returns.
+    const anchor = document.querySelector('a[href*="/download/"]') ||
+      document.querySelector(".as-download-quality-head") ||
       document.querySelector("div.download__box[data-quality]") ||
       document.querySelector("div.tab__inner[data-quality]");
     if (anchor && anchor.parentElement) {
@@ -462,6 +465,30 @@
       ? "الحلقة " + ep.n + " · التحميل المباشر"
       : "التحميل المباشر · Downseed";
     const body = panel.querySelector(".ds-body");
+    // No quality block on this page means the qualities live behind its download link. One button, one destination -
+    // the same place the site's own button goes - instead of a list fetched and rendered from another page.
+    if (!onDownloadPage()) {
+      const dl = downloadHref();
+      if (dl) {
+        body.innerHTML = `<p class="ds-note">الجودات على صفحة التحميل.</p>`;
+        const row = document.createElement("div");
+        row.className = "ds-row";
+        row.innerHTML = `
+          <div class="ds-q"><b>تحميل</b><span>صفحة التحميل</span></div>
+          <button type="button" class="ds-go ds-primary">افتح</button>
+          <div class="ds-bar"><i></i></div>
+          <p class="ds-state"></p>`;
+        const goBtn = row.querySelector(".ds-go");
+        const goState = row.querySelector(".ds-state");
+        goBtn.addEventListener("click", () => {
+          goState.textContent = "رايحين صفحة التحميل…";
+          location.href = dl;
+        });
+        body.appendChild(row);
+        placePanel();
+        return;
+      }
+    }
     body.innerHTML = `<p class="ds-note">بنجيب الجودات من الصفحة…</p>`;
     placePanel();
     let qualities = [];

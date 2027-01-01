@@ -1590,6 +1590,8 @@ try {
     }
     $pageUrl = Get-PageUrl $ws
     Say "PROOF site page=$pageUrl mark=$mark cards-tried=$tried"
+    Say ("PROOF site download-href={0}" -f (Invoke-CdpEval $ws "(() => { const a = document.querySelector('a[href*=\"/download/\"]'); return a ? a.href : ''; })()"))
+    Say ("PROOF site mark-state {0}" -f (Invoke-CdpEval $ws "(() => { const m = document.querySelector('.ds-mark'); if (!m) return 'exists=0 visible=0 rect=-'; const r = m.getBoundingClientRect(); const st = getComputedStyle(m); const vis = (r.width > 0 && r.height > 0 && st.visibility !== 'hidden' && st.display !== 'none') ? 1 : 0; return 'exists=1 visible=' + vis + ' rect=' + Math.round(r.x) + ',' + Math.round(r.y) + ',' + Math.round(r.width) + ',' + Math.round(r.height); })()"))
     if ($mark) { $script:markOk = $true } else {
         Save-Page $ws 'site-page'
         throw "the extension's mark did not appear on any of the $tried search results it opened"
