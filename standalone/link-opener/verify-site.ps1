@@ -475,6 +475,78 @@ function Test-DownloadReferer() {
 # a refusal page saved as an episode: a file to the browser, a page to a person. The probe still sees the real file, so
 # the product's own numbers are in play. Then the row reads three things: what the card says, whether the entry is still
 # in the downloads list, and whether anything was left on disk.
+
+# A hand-over that produces nothing at all is the one path no row has ever taken: every press in every row ends in a
+# download, so the branch that decides what to say when none arrives has never been exercised by anything. This makes
+# one on purpose - an address that accepts the connection and never answers, so no document commits and no download
+# starts - and then reads the three things that claim is made of: what the hand-off ended as, what the card says, and
+# whether the tab is still open. It also pushes a message to the panel by hand, which proves the card receives the
+# outcome rather than only that the worker sent it.
+function Test-CardTruth([string]$PanelWs, [int]$PanelTabId) {
+    $port = 9451
+    $job = Start-Job -ArgumentList $port -ScriptBlock {
+        param($p)
+        $l = $null
+        try { $l = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $p); $l.Start() } catch { return }
+        $held = @()
+        $end = (Get-Date).AddSeconds(120)
+        while ((Get-Date) -lt $end) {
+            try { while ($l.Pending()) { $held += $l.AcceptTcpClient() } } catch { }
+            Start-Sleep -Milliseconds 200
+        }
+        foreach ($c in $held) { try { $c.Close() } catch { } }
+        try { $l.Stop() } catch { }
+    }
+    Start-Sleep -Seconds 1
+    $id = 0
+    try {
+        $sent = Worker-Eval "chrome.runtime.sendMessage({ type: 'downseed-handoff', url: 'http://127.0.0.1:$port/hang', referer: 'https://myseed.tv/', name: 'hang.mp4' }).then(r => JSON.stringify(r || null))"
+        $o = $null
+        try { $o = $sent | ConvertFrom-Json } catch { }
+        if ($o -and $o.id) { $id = [int]$o.id }
+    } catch { }
+    Say ("PROOF nodl handoff id={0} url=http://127.0.0.1:{1}/hang" -f $id, $port)
+    $st = $null
+    if ($id) {
+        for ($i = 0; $i -lt 30; $i++) {
+            Start-Sleep -Seconds 2
+            $raw = $null
+            try { $raw = Worker-Eval "chrome.storage.session.get('handoff:$id').then(v => JSON.stringify(v['handoff:$id'] || null))" } catch { }
+            if ($raw -and $raw -ne 'null') { try { $st = $raw | ConvertFrom-Json } catch { $st = $null } }
+            if ($st -and ([string]$st.phase -in @('failed', 'refused', 'saved'))) { break }
+        }
+    }
+    $phase = if ($st) { [string]$st.phase } else { 'unknown' }
+    $reason = if ($st) { [string]$st.reason } else { '' }
+    $said = if ($st) { [string]$st.message } else { '' }
+    Say ("PROOF nodl result phase={0} reason={1}" -f $phase, $reason)
+    Say ("PROOF nodl card={0}" -f $said)
+    $tabs = ''
+    try { $tabs = Worker-Eval "chrome.tabs.query({}).then(ts => JSON.stringify(ts.map(t => String(t.url || ''))))" } catch { }
+    $open = ([string]$tabs) -match ("127\.0\.0\.1:" + $port)
+    Say ("PROOF nodl tab={0}" -f $(if ($open) { 'open' } else { 'closed' }))
+    if (($phase -eq 'failed') -and ($said -match 'مشفناش') -and $open) { $script:nodlOk = $true }
+
+    # The wire itself: the card keeps the hand-off id it was given, so a message with that id must change that card.
+    $hid = ''
+    try { $hid = Invoke-CdpEval $PanelWs "(() => { const e = [...document.querySelectorAll('.ds-state')].find(x => x.dataset && x.dataset.handoffId); return e ? e.dataset.handoffId : ''; })()" } catch { }
+    if ($hid -and $PanelTabId) {
+        $before = ''
+        try { $before = Invoke-CdpEval $PanelWs "(() => { const e = [...document.querySelectorAll('.ds-state')].find(x => x.dataset && x.dataset.handoffId === '$hid'); return e ? e.textContent : ''; })()" } catch { }
+        $pushed = ''
+        try { $pushed = Worker-Eval "chrome.tabs.sendMessage($PanelTabId, { type: 'downseed-state', id: Number('$hid'), message: 'الكارت بيستقبل النتيجة' }).then(() => 'sent').catch(e => 'no-tab: ' + String(e && e.message))" } catch { }
+        Start-Sleep -Seconds 1
+        $after = ''
+        try { $after = Invoke-CdpEval $PanelWs "(() => { const e = [...document.querySelectorAll('.ds-state')].find(x => x.dataset && x.dataset.handoffId === '$hid'); return e ? e.textContent : ''; })()" } catch { }
+        Say ("PROOF cardwire id={0} push={1} before={2} after={3}" -f $hid, $pushed, $before, $after)
+        if ($after -match 'الكارت بيستقبل') { $script:cardWireOk = $true }
+    } else {
+        Say ("PROOF cardwire id=none panel-tab={0}" -f $PanelTabId)
+    }
+    if (-not $script:cardWireOk) { $script:nodlOk = $false }
+    try { Stop-Job $job -ErrorAction SilentlyContinue; Remove-Job $job -Force -ErrorAction SilentlyContinue } catch { }
+}
+
 function Test-PageIsNotADelivery([string]$PageWs, [string]$PageUrl) {
     $liar = 'https://httpbin.org/response-headers?Content-Type=application/octet-stream&Content-Disposition=attachment%3B%20filename%3Dep.mp4'
     $liarJson = (ConvertTo-Json -Compress -InputObject $liar)
@@ -705,6 +777,8 @@ $episodePickedOk = $false
 $seriesDownloadOk = $false
 $seriesKeptOk = $false
 $twoOk = $false
+$script:nodlOk = $false
+$script:cardWireOk = $false
 $cardOk = $false
 $filmPageOk = $false
 $seriesPageOk = $false
@@ -1287,6 +1361,8 @@ try {
         if ($grewA -and $aliveA) { $script:seriesKeptOk = $true }
         # The page-saved-as-a-file proof, provoked on purpose after the ordinary checks so it cannot disturb them.
         try { Test-PageIsNotADelivery -PageWs $sws -PageUrl $epUrl } catch { Say ("PROOF pageproof error={0}" -f (($_.Exception.Message) -replace '[\r\n]+', ' ')) }
+        # The path no row has taken: a hand-over that produces no download at all, and what the card says afterwards.
+        try { Test-CardTruth -PanelWs $sws -PanelTabId ([int]$seriesTabId) } catch { Say ("PROOF nodl error={0}" -f (($_.Exception.Message) -replace '[\r\n]+', ' ')) }
         # A second press either saves a real file or refuses a page - what it must never do is save a page under a
         # film's name, or disturb the first download. Both outcomes are correct; only those two are.
         # The page proof above opens and closes its own tab, and the socket this row was opened with is not always the
@@ -1342,11 +1418,12 @@ finally {
         $(if ($filmTabsOk -and $seriesTabsOk) { 'yes' } else { 'no' }), `
         $(if ($script:pageProofOk) { 'yes' } else { 'no' }))
     Say ("PROOF result referer-maintab referer={0}" -f $(if ($refererMainOk) { 'yes' } else { 'no' }))
+    Say ("PROOF result no-download card={0} tab={1} wire={2}" -f $(if ($script:nodlOk) { 'yes' } else { 'no' }), $(if ($script:nodlOk) { 'open' } else { 'no' }), $(if ($script:cardWireOk) { 'yes' } else { 'no' }))
     if ($browser -and -not $browser.HasExited) { try { $browser.Kill() } catch { } }
 }
 
 if ($domainOk -and $markOk -and $qualitiesOk -and $downloadOk -and $keptOk -and
-    $seriesMarkOk -and $episodeQualitiesOk -and $episodeListOk -and $episodePickedOk -and $seriesDownloadOk -and $seriesKeptOk -and $twoOk -and $cardOk -and $filmPageOk -and $seriesPageOk -and $filmTabsOk -and $seriesTabsOk -and $refererMainOk) {
+    $seriesMarkOk -and $episodeQualitiesOk -and $episodeListOk -and $episodePickedOk -and $seriesDownloadOk -and $seriesKeptOk -and $twoOk -and $cardOk -and $filmPageOk -and $seriesPageOk -and $filmTabsOk -and $seriesTabsOk -and $refererMainOk -and $script:nodlOk) {
     # page-proof is printed and not gated: it depends on the site answering with a page, which no build controls. The
     # logic it was written to prove is the predicate's cases 3 and 6, which are deterministic.
     Say "PROOF: PASS - on a real film page and on a real series episode, the extension listed every quality with its size, resolved the direct address, and the browser downloaded the file and kept downloading after the tab was closed; the episode's run came from the page itself, one episode out of it did the same, and a second quality pressed while the first was still arriving did not disturb it"

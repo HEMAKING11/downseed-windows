@@ -471,7 +471,7 @@
           }), 30000, "handoff");
           // The card is remembered against this hand-off before anything else, so the outcome can still reach it
           // after the press has returned.
-          if (reply && reply.id) cardForHandoff.set(String(reply.id), state);
+          if (reply && reply.id) { cardForHandoff.set(String(reply.id), state); state.dataset.handoffId = String(reply.id); }
           // The worker answers with what actually happened: a refusal is a refusal, not a delivered link.
           if (!reply || !reply.ok) {
             const why = String((reply && reply.why) || "handoff");
