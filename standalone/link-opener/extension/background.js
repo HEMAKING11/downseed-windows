@@ -460,7 +460,7 @@ async function run(id) {
 // request, the rule setting the referer on that one address. The tab is closed the moment the browser reports a
 // download, or the moment it commits a page instead. What the download manager does with it after that is not
 // something this extension can see, so the card says that instead of printing a state it cannot observe.
-const HANDED_MESSAGE = "اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج تنزيل بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده.";
+const HANDED_MESSAGE = "اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده.";
 function handOverByNavigation(id, url) {
   return (async () => {
     let tab = null;
