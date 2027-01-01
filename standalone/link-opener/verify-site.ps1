@@ -318,7 +318,8 @@ function Test-PagePredicate() {
     { n: '[myseed].X.480p.mp4', m: 'text/html', t: 564, e: 715088099, want: 'refuse' },
     { n: '[myseed].X.480p.mp4', m: 'application/octet-stream', t: 564, e: 715088099, want: 'refuse' },
     { n: '[myseed].X.480p.mp4', m: 'application/octet-stream', t: 348747548, e: 715088099, want: 'pass' },
-    { n: '[myseed].X.480p.mp4', m: 'application/octet-stream', t: 700000000, e: 715088099, want: 'pass' }
+    { n: '[myseed].X.480p.mp4', m: 'application/octet-stream', t: 700000000, e: 715088099, want: 'pass' },
+    { n: '[myseed].X.480p.mp4', m: 'application/octet-stream', t: 0, e: 715088099, want: 'pass' }
   ];
   if (typeof looksLikePageDownload !== 'function') return JSON.stringify({ missing: true });
   return JSON.stringify({ cases: cases.map((c, i) => { const reason = looksLikePageDownload(c.n, c.m, c.t, c.e); const got = reason ? 'refuse' : 'pass'; return { case: i + 1, want: c.want, got: got, reason: reason, ok: got === c.want }; }) });
@@ -969,17 +970,19 @@ try {
         Say "PROOF download ui=closed"
         Start-Sleep -Seconds 14
         $grown = $false
+        $alive = $true
         $later = $null
         try { $later = Worker-Eval "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
         if ($later -and $later -ne 'null') {
             $second = $later | ConvertFrom-Json
             $grown = ([long]$second.bytesReceived -gt $bytesA) -or ($second.state -eq 'complete')
-            Say ("PROOF download after-tab-closed state={0} bytes={1} before={2} grew={3}" -f $second.state, $second.bytesReceived, $bytesA, $(if ($grown) { 'yes' } else { 'no' }))
+            $alive = @('in_progress', 'complete') -contains [string]$second.state
+            Say ("PROOF download after-tab-closed state={0} bytes={1} before={2} grew={3} alive={4}" -f $second.state, $second.bytesReceived, $bytesA, $(if ($grown) { 'yes' } else { 'no' }), $(if ($alive) { 'yes' } else { 'no' }))
         }
         $files = @(WatchedFiles -Recurse)
         foreach ($f in $files) { Say ("PROOF disk file={0} bytes={1}" -f $f.Name, $f.Length) }
         if ($files.Count -gt 0 -and $files[0].Length -gt $bytesA) { $grown = $true }
-        if ($grown) { $script:keptOk = $true }
+        if ($grown -and $alive) { $script:keptOk = $true }
     }
 
     # -----------------------------------------------------------------------------------------------------------
@@ -1248,6 +1251,8 @@ try {
         $grewB = $false
         $stateA = 'not-read'
         $stateB = 'not-read'
+        $aliveA = $true
+        $aliveB = $true
         for ($k = 0; $k -lt 30; $k++) {
             Start-Sleep -Milliseconds 1500
             $snap = $null
@@ -1258,18 +1263,20 @@ try {
             if ($a) {
                 $grewA = ([long]$a.bytes -gt $sbytes) -or ($a.state -eq 'complete')
                 $stateA = ("{0}/{1}b/{2}" -f $a.state, $a.bytes, $a.err)
+                $aliveA = @('in_progress', 'complete') -contains [string]$a.state
             }
             if ($sdB) {
                 $b = $items | Where-Object { $_.id -eq $sdB.id } | Select-Object -First 1
                 if ($b) {
                     $grewB = ([long]$b.bytes -gt $sbytesB) -or ($b.state -eq 'complete')
                     $stateB = ("{0}/{1}b/{2}" -f $b.state, $b.bytes, $b.err)
+                    $aliveB = @('in_progress', 'complete') -contains [string]$b.state
                 }
             }
             if ($grewA -and $grewB) { break }
         }
-        Say ("PROOF series after-tab-closed first state={0} before={1} grew={2}" -f $stateA, $sbytes, $(if ($grewA) { 'yes' } else { 'no' }))
-        if ($sdB) { Say ("PROOF series after-tab-closed second state={0} before={1} grew={2}" -f $stateB, $sbytesB, $(if ($grewB) { 'yes' } else { 'no' })) }
+        Say ("PROOF series after-tab-closed first state={0} before={1} grew={2} alive={3}" -f $stateA, $sbytes, $(if ($grewA) { 'yes' } else { 'no' }), $(if ($aliveA) { 'yes' } else { 'no' }))
+        if ($sdB) { Say ("PROOF series after-tab-closed second state={0} before={1} grew={2} alive={3}" -f $stateB, $sbytesB, $(if ($grewB) { 'yes' } else { 'no' }), $(if ($aliveB) { 'yes' } else { 'no' })) }
         Say-Diag 'series'
         # The same two instruments on the series address, so the comparison is like for like: the host's own words with
         # no rule, then the rule, then the download route with a target name that cannot be the product's.
@@ -1277,7 +1284,7 @@ try {
             Test-Address -Address $surl -Label 'series' -Rid 999003
             $null = Invoke-DownloadProbe -Address $surl -Rid 999005 -FileName 'ds-series-probe.bin' -Label 'series'
         }
-        if ($grewA) { $script:seriesKeptOk = $true }
+        if ($grewA -and $aliveA) { $script:seriesKeptOk = $true }
         # The page-saved-as-a-file proof, provoked on purpose after the ordinary checks so it cannot disturb them.
         try { Test-PageIsNotADelivery -PageWs $sws -PageUrl $epUrl } catch { Say ("PROOF pageproof error={0}" -f (($_.Exception.Message) -replace '[\r\n]+', ' ')) }
         # A second press either saves a real file or refuses a page - what it must never do is save a page under a

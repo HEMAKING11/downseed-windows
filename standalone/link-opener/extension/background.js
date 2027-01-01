@@ -584,12 +584,26 @@ function finish(id, phase, message, reason, status, detail) {
 function looksLikePageDownload(name, mime, totalBytes, expectedBytes) {
   const n = String(name || "").toLowerCase();
   const m = String(mime || "").toLowerCase();
-  const total = Number(totalBytes || 0);
+  const total = Number(totalBytes);
   const expect = Number(expectedBytes || 0);
   if (/\.html?$/.test(n)) return "name";
   if (/^text\/html/.test(m) || /xhtml/.test(m)) return "type";
-  if (expect > 1048576 && total > 0 && total < 65536) return "size";
+  // Size is judged only when the browser actually knows it. At creation the total is unknown, reported as 0 or -1, and
+  // a test that reads that as "tiny" cancels a real download the moment it starts - which is a person watching his
+  // internet usage rise and then stop. An unknown total is never a verdict.
+  if (expect > 1048576 && Number.isFinite(total) && total > 0 && total < 65536) return "size";
   return "";
+}
+
+// What the card says when this guard stops a download: the facts it judged on, in his words, so the reason reaches him
+// instead of staying in a diagnostic he never sees. A refusal he cannot read is the same as no message at all.
+function pageFactsLine(name, mime, totalBytes, expectedBytes) {
+  const total = Number(totalBytes);
+  const expect = Number(expectedBytes);
+  const size = (n) => n >= 1048576 ? Math.round(n / 1048576) + " م.ب" : Math.round(n / 1024) + " ك.ب";
+  const got = Number.isFinite(total) && total > 0 ? size(total) : "مش معروف";
+  const want = Number.isFinite(expect) && expect > 0 ? size(expect) : "مش معروف";
+  return " (الاسم: " + (name || "من غير اسم") + "، النوع: " + (mime || "مش معروف") + "، الحجم: " + got + "، والمتوقع: " + want + ")";
 }
 
 chrome.downloads.onCreated.addListener(async (item) => {
@@ -632,7 +646,7 @@ chrome.downloads.onCreated.addListener(async (item) => {
       try { await chrome.downloads.removeFile(item.id); } catch { /* nothing written yet */ }
       try { await chrome.downloads.erase({ id: item.id }); } catch { /* already gone */ }
     })();
-    finish(id, "refused", "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت", "page", 0,
+    finish(id, "refused", "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت" + pageFactsLine(itemName, itemMime, itemTotal, st.expect), "page", 0,
       "why=" + pageReason + " saved-name=" + itemName + " type=" + (itemMime || "none") + " total=" + itemTotal + " expected=" + (st.expect || 0));
     const said = verdicts.get(id);
     verdicts.delete(id);
@@ -663,13 +677,26 @@ chrome.downloads.onCreated.addListener(async (item) => {
 // Nothing here names a download or moves it: it lands where the browser puts downloads, under the name the server
 // gives it, exactly like any other download from any other site.
 
-chrome.downloads.onChanged.addListener((delta) => {
+chrome.downloads.onChanged.addListener(async (delta) => {
   const id = byDownload.get(delta.id);
   if (!id) return;
   const st = handoffs.get(id);
   if (!st) return;
   if (delta.state) {
     if (delta.state.current === "complete") {
+      // The bytes are in: judge again, on what was actually written rather than on what the headers promised.
+      let done = null;
+      try { const got = await chrome.downloads.search({ id: delta.id }); done = got && got[0]; } catch { done = null; }
+      const lateWhy = done ? looksLikePageDownload(done.filename, done.mime, done.totalBytes, st.expect) : "";
+      if (lateWhy) {
+        (async () => {
+          try { await chrome.downloads.removeFile(delta.id); } catch { /* nothing written */ }
+          try { await chrome.downloads.erase({ id: delta.id }); } catch { /* already gone */ }
+        })();
+        finish(id, "refused", "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت" + pageFactsLine(done.filename, done.mime, done.totalBytes, st.expect), "page", 0,
+          "at-complete why=" + lateWhy + " name=" + ((done && done.filename) || "none") + " type=" + ((done && done.mime) || "none") + " total=" + ((done && done.totalBytes) || 0) + " expected=" + (st.expect || 0));
+        return;
+      }
       // A hand-over the card already described in its own words keeps them; only the API route, whose card says the
       // link was delivered, is corrected to "saved" when the browser finishes.
       state(id, st.handed ? { phase: "saved" } : { phase: "saved", message: "saved" });
