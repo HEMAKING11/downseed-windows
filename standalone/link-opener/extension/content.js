@@ -63,6 +63,23 @@
     return loose;
   }
 
+  // The quality's server link, and if the page does not group its links the way it used to, the first link whose
+  // surrounding text names that quality. The site rearranges this page; the label on the link is the thing that lasts.
+  function serverLinkFor(label) {
+    const direct = serverLink(qualityBox(label));
+    if (direct) return direct;
+    const want = norm(label).replace("تحميل ", "");
+    if (!want) return null;
+    for (const a of document.querySelectorAll('a[href*="/l/"]')) {
+      let el = a;
+      for (let depth = 0; el && depth < 6; depth++) {
+        if (norm(el.textContent).includes(want)) return a;
+        el = el.parentElement;
+      }
+    }
+    return null;
+  }
+
   function serverLink(box) {
     if (!box) return null;
     const links = [...box.querySelectorAll('a[href*="/l/"]')];
@@ -613,9 +630,12 @@
       button.addEventListener("click", async () => {
         // The site's own chain first: go to the download page, and press the quality's server link from there. This is
         // the path a download manager sees, so it is the path we take.
-        if (onDownloadPage()) {
-          const box = qualityBox(q.title);
-          const link = serverLink(box);
+        // The site's own download page is recognised by its server links, not by the shape of its blocks: the blocks
+        // have been rearranged before. On that page the press only ever clicks a link - it never resolves, never hands
+        // over, never opens a tab of its own. Anything else there is the old route sneaking back in.
+        const onSiteChainPage = onDownloadPage() || !!document.querySelector('a[href*="/l/"]');
+        if (onSiteChainPage) {
+          const link = serverLinkFor(q.title);
           if (link) {
             button.disabled = true;
             setState(state, "رايحين سيرفر الموقع…");
@@ -623,9 +643,10 @@
             link.click();
             return;
           }
-          // No server link on this page for that quality: this is not the site's own chain, so the press falls through
-          // to the route that handles every other page - a fixture, a mirror, somebody else's site. Saying "not on the
-          // download page" here would be true of our page and false of theirs.
+          // On the site's download page with no link for that quality: say so and stop. Falling through to the old
+          // route here is what put a POST from the worker back into a chain that must be the site's.
+          setState(state, "الجودة دي مش على صفحة التحميل. مفيش حاجة اتعملت.");
+          return;
 
         }
         const dl = downloadHref();
