@@ -106,6 +106,26 @@ if ($env:EXPFILES) {
   throw 'no EXPFILES in the environment: the installed count cannot be compared with what we shipped'
 }
 
+# What is inside the folder, not just how many files are in it (main, 2026-01-01). 0.4.0 shipped an `extension` folder
+# that was one commit behind the standalone Link Opener, so the count matched and every file the manifest named was
+# present while the folder still could not hand an episode link over by navigation and still printed the old card
+# sentence. A count cannot see that. These two greps and the manifest version are the reason 0.4.1 exists, they run on
+# the installed tree, and they print as lines in the job log so the answer is in the run and not in a report about it.
+$extWorkerPath = Join-Path $extDir $extManifest.background.service_worker
+if (-not (Test-Path $extWorkerPath)) { throw "the installed extension has no worker at $extWorkerPath" }
+$extWorker = Get-Content $extWorkerPath -Raw
+$navRouteHits = ([regex]::Matches($extWorker, 'handOverByNavigation')).Count
+$cardHits = ([regex]::Matches($extWorker, [regex]::Escape('اللينك راح للمتصفح كتحميل عادي'))).Count
+Write-Host ("extension worker {0}: handOverByNavigation x{1}" -f $extManifest.background.service_worker, $navRouteHits)
+Write-Host ("extension worker {0}: new card sentence x{1}" -f $extManifest.background.service_worker, $cardHits)
+Write-Host ("extension manifest version: {0}" -f $extManifest.version)
+$report.Add("| extension navigation route | handOverByNavigation x$navRouteHits |")
+$report.Add("| extension card sentence | new x$cardHits |")
+$report.Add("| extension manifest version | $($extManifest.version) |")
+if ($navRouteHits -lt 1) { throw 'the installed extension has no handOverByNavigation: the folder cannot hand an episode link over by navigation' }
+if ($cardHits -lt 1) { throw 'the installed extension does not carry the card sentence main wrote' }
+if ($extManifest.version -ne '2.1.0') { throw ("the installed extension manifest says {0}, not 2.1.0" -f $extManifest.version) }
+
 $shortcut = Join-Path $menuDir 'Downseed.lnk'
 if (-not (Test-Path $shortcut)) { throw "no Start Menu shortcut at $shortcut" }
 if (-not (Test-Path $uninstallKey)) { throw "no uninstall entry at $uninstallKey" }

@@ -5,12 +5,13 @@
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>Downseed.App</RootNamespace>
     <AssemblyName>Downseed</AssemblyName>
-    <!-- 0.4.0 (main, 2026-12-31): not a patch. The shell changed shape and the engine and the site layer moved 494
-         lines since 0.3.0, so the installer built from this tree is a different product and its version says so. This
-         one line is the only place the version is written: the installer takes it as AppVersion, the uninstall entry
-         takes it from the installer, the zip names itself from it, and verify-install fails the run if the entry and
-         the build disagree. -->
-    <Version>0.4.0</Version>
+    <!-- 0.4.1 (main, 2026-01-01): a patch, and only the extension moved. 0.4.0 shipped an `extension` folder that was
+         one commit behind the standalone Link Opener: it had no navigation route and the old card sentence, so the
+         folder the app points a person at handed them the version that cannot download an episode. No app code
+         changed. This one line is the only place the version is written: the installer takes it as AppVersion, the
+         uninstall entry takes it from the installer, the zip names itself from it, and verify-install fails the run if
+         the entry and the build disagree. -->
+    <Version>0.4.1</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Platforms>x64;ARM64</Platforms>
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>

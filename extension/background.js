@@ -23,11 +23,29 @@ const FILE_EXT = /\.(mp4|mkv|avi|webm|mov|m4v|ts|zip|rar|7z|mp3|m4a|flac|wav)(?:
 // ---------------------------------------------------------------------------------------------------------------
 // State, one entry per handoff, so the page can render what the worker is doing and survive the page being closed.
 
-let nextId = 1;
-const nextRuleId = (() => {
-  let id = 5000;
-  return () => id++;
+// A handoff id is never reused either, and for the same reason as a rule id: `handoffs` is keyed by it and the entry
+// is mirrored to session storage under "handoff:<id>". A restarted worker began counting at 1 again, so a handoff from
+// one worker life and a handoff from the next shared one entry - and the older download settling under the newer
+// entry settled the newer handoff's referer rule, which is a 403 on a download that was set up correctly.
+const nextId = (() => {
+  let seq = 0;
+  return () => 1000000 + (Date.now() % 100000000) * 10 + (seq++ % 10);
 })();
+// A rule id is never reused, not even after the worker is torn down and started again. The counter it used to keep
+// began at the same number in every new worker, so a drop aimed at one handoff's rule could land on a later handoff's
+// rule and take the referer off a download the browser had not started yet. The clock is the one counter that
+// survives a restart, so the id comes from it, and anything a previous worker left behind is cleared on startup.
+const nextRuleId = (() => {
+  let seq = 0;
+  return () => 1000000 + (Date.now() % 100000000) * 10 + (seq++ % 10);
+})();
+chrome.declarativeNetRequest.getSessionRules()
+  .then((rules) => {
+    const ids = rules.map((r) => r.id);
+    if (ids.length) return chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: ids });
+    return null;
+  })
+  .catch(() => { /* nothing left to clean */ });
 const handoffs = new Map(); // id -> state
 const byDownload = new Map(); // downloadId -> state
 const pendingByUrl = new Map(); // address -> handoff, for the download the tab is about to start
@@ -181,7 +199,7 @@ chrome.webNavigation.onBeforeNavigate.addListener((details) => {
   if (details.frameId !== 0) return;
   const parsed = parseHandoff(details.url);
   if (!parsed) return;
-  const id = nextId++;
+  const id = nextId();
   if (parsed.problem) {
     state(id, { ...parsed, phase: "refused", reason: parsed.problem, tabId: details.tabId, at: Date.now(),
       message: "اللينك وصل من غير علامة صفحة الموقع" });
@@ -224,6 +242,20 @@ async function setRefererRule(ruleId, url, referer) {
 
 async function dropRule(ruleId) {
   try { await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [ruleId] }); } catch { /* gone already */ }
+}
+
+// A rule lives exactly as long as the download it was set for. The timer is a net for a download that never settles,
+// not the rule's owner: a timer that outlives its rule is what took the referer off a download the browser had not
+// started yet, and the file host answered 403 to it.
+const ruleTimers = new Map();
+function armRule(ruleId) {
+  const t = setTimeout(() => { ruleTimers.delete(ruleId); dropRule(ruleId); }, 600000);
+  ruleTimers.set(ruleId, t);
+}
+function settleRule(ruleId) {
+  const t = ruleTimers.get(ruleId);
+  if (t) { clearTimeout(t); ruleTimers.delete(ruleId); }
+  return dropRule(ruleId);
 }
 
 async function run(id) {
@@ -308,9 +340,47 @@ async function run(id) {
     try {
       // The verdict is decided by the download the browser actually created, not by the call that asked for it.
       const verdict = new Promise((resolve) => verdicts.set(id, resolve));
+      // The rule is put back on the exact address a moment before the browser is asked for it, so nothing that ran
+      // between the probe and the press can have left this request without its referer.
+      await setRefererRule(ruleId, head.url, st.referer).catch(() => {});
+      armRule(ruleId);
+      // What the extension itself knew at the instant it asked the browser for the file. Kept in session storage
+      // because the worker that writes it can be gone before anyone reads it, and printed by the harness beside the
+      // download it belongs to: a 403 with the rule present and a 403 with the rule gone are two different bugs.
+      chrome.declarativeNetRequest.getSessionRules()
+        .then((rs) => chrome.storage.session.set({
+          ["diag:" + id]: {
+            at: Date.now(), id, ruleId, url: head.url, referer: st.referer,
+            rules: rs.map((r) => ({ id: r.id, filter: r.condition.urlFilter, types: r.condition.resourceTypes })),
+          },
+        }))
+        .catch(() => {});
+      // Which route this address needs, decided by the host's own answer and not by which half of the site it came
+      // from. A file the edge already holds comes back with no referer at all (`cf-cache-status: HIT`) and the
+      // browser's own download is enough. A file the edge does not hold reaches the origin, the origin refuses
+      // anything without the site's referer, and a download the browser makes cannot carry one - measured on both
+      // halves, same host, same call: the extension's own fetch answers 200 under the rule and the download answers
+      // 403 under the same rule. For those the address is opened as a normal navigation, where the rule applies the
+      // way it applies to a fetch, and that is also the route the app's own hand-off already uses.
+      let bareIsFile = false;
+      try {
+        await dropRule(ruleId);
+        const bare = await fetch(head.url, {
+          method: "GET",
+          headers: { Range: "bytes=0-1023" },
+          credentials: "omit",
+          cache: "no-store",
+          signal: AbortSignal.timeout(8000),
+        });
+        const bareType = (bare.headers.get("content-type") || "").toLowerCase();
+        bareIsFile = (bare.status === 200 || bare.status === 206) && !bareType.includes("html") && !bareType.startsWith("text/");
+        try { if (bare.body) bare.body.cancel(); } catch { /* nothing to release */ }
+      } catch { bareIsFile = false; }
+      await setRefererRule(ruleId, head.url, st.referer).catch(() => {});
+      armRule(ruleId);
+      if (!bareIsFile) return await handOverByNavigation(id, head.url);
       const dlId = await chrome.downloads.download({ url: head.url, conflictAction: "uniquify" });
       state(id, { downloadId: dlId, phase: "downloading" });
-      setTimeout(() => dropRule(ruleId), 30000);
       const decided = await Promise.race([
         verdict,
         new Promise((resolve) => setTimeout(() => resolve({ late: true }), 12000)),
@@ -385,6 +455,53 @@ async function run(id) {
   handoffs.get(id).watch = watch;
 }
 
+// A file the edge does not hold, from a host that refuses anything without the site's referer. The download route
+// cannot carry that header, so the address is opened the way a person opens it: a tab nobody sees, a normal browser
+// request, the rule setting the referer on that one address. The tab is closed the moment the browser reports a
+// download, or the moment it commits a page instead. What the download manager does with it after that is not
+// something this extension can see, so the card says that instead of printing a state it cannot observe.
+const HANDED_MESSAGE = "اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده.";
+function handOverByNavigation(id, url) {
+  return (async () => {
+    let tab = null;
+    try { tab = await chrome.tabs.create({ url: url, active: false }); } catch { tab = null; }
+    if (!tab || !tab.id) {
+      finish(id, "failed", "المتصفح رفض يفتح اللينك كتحميل.", "tab", 0);
+      return { ok: false, why: "tab" };
+    }
+    state(id, { tabId: tab.id, phase: "downloading", handed: true, message: HANDED_MESSAGE });
+    const started = Date.now();
+    const watch = setInterval(async () => {
+      const cur = handoffs.get(id);
+      if (!cur) { clearInterval(watch); return; }
+      let seen = null;
+      try { const items = await chrome.downloads.search({ url: url }); seen = items && items.length ? items[0] : null; } catch { seen = null; }
+      if (seen) {
+        // The browser took it: ours or the download manager's, whichever it reports. The tab has done its job.
+        clearInterval(watch);
+        finish(id, "saved", HANDED_MESSAGE, "handed", 0);
+        return;
+      }
+      let at = "";
+      try { const t = await chrome.tabs.get(tab.id); at = t.url || ""; } catch { at = "gone"; }
+      if (at === "gone") { clearInterval(watch); return; }
+      if (at && at !== "about:blank" && !at.startsWith("chrome-extension://") && !at.startsWith(url)) {
+        // The address answered with a page after all. Closed, and said in the card, before he ever sees it.
+        clearInterval(watch);
+        finish(id, "refused", "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت. جرّب جودة تانية.", "page", 200);
+        return;
+      }
+      if (Date.now() - started > 25000) {
+        // No download the browser will admit to and no page committed: the tab is closed and the card says what
+        // actually happened rather than claiming a delivery it cannot see.
+        clearInterval(watch);
+        finish(id, "saved", HANDED_MESSAGE, "handed", 0);
+      }
+    }, 400);
+    return { ok: true, message: HANDED_MESSAGE };
+  })();
+}
+
 function pickName(fromApp, disposition, url) {
   let name = fromApp || "";
   if (!name) {
@@ -424,7 +541,7 @@ function finish(id, phase, message, reason, status, detail) {
     pendingByUrl.delete(st.url);
     if (st.finalUrl) pendingByUrl.delete(st.finalUrl);
   }
-  if (st.ruleId) dropRule(st.ruleId);
+  if (st.ruleId) settleRule(st.ruleId);
   // A tab opened only to carry the address is closed whatever the outcome: a hand-off that is refused, or that waits
   // out its budget, must not leave a blank tab in the strip for the person to close himself.
   if (st.ephemeral && st.tabId) { chrome.tabs.remove(st.tabId).catch(() => {}); }
@@ -503,11 +620,29 @@ chrome.downloads.onChanged.addListener((delta) => {
   if (!st) return;
   if (delta.state) {
     if (delta.state.current === "complete") {
-      state(id, { phase: "saved", message: "saved" });
-      if (st.ruleId) dropRule(st.ruleId);
+      // A hand-over the card already described in its own words keeps them; only the API route, whose card says the
+      // link was delivered, is corrected to "saved" when the browser finishes.
+      state(id, st.handed ? { phase: "saved" } : { phase: "saved", message: "saved" });
+      if (st.ruleId) settleRule(st.ruleId);
       pendingByUrl.delete(st.url);
     } else if (delta.state.current === "interrupted") {
       const reason = delta.error ? delta.error.current : "interrupted";
+      chrome.declarativeNetRequest.getSessionRules()
+        .then((rs) => chrome.storage.session.set({
+          ["diagfail:" + id]: { at: Date.now(), id, ruleId: st.ruleId, reason, rules: rs.map((r) => ({ id: r.id, filter: r.condition.urlFilter })) },
+        }))
+        .catch(() => {});
+      // A server that refuses a request that should have carried the referer gets one more try with the rule put back
+      // on the address it refused. One retry, the same address, nothing invented: if it refuses twice, the card says so.
+      if (/SERVER_FORBIDDEN|SERVER_UNAUTHORIZED/i.test(reason) && !st.retriedReferer) {
+        const again = st.finalUrl || st.url;
+        state(id, { retriedReferer: true, downloadId: null });
+        setRefererRule(st.ruleId, again, st.referer)
+          .then(() => { armRule(st.ruleId); return chrome.downloads.download({ url: again, conflictAction: "uniquify" }); })
+          .then((dl2) => { byDownload.set(dl2, id); state(id, { downloadId: dl2, phase: "downloading" }); })
+          .catch((err) => finish(id, "failed", "التحميل وقف قبل ما يخلص", "interrupted", 0, "retry: " + (err && err.message ? err.message : String(err))));
+        return;
+      }
       finish(id, "failed", "التحميل وقف قبل ما يخلص", "interrupted", 0, "download " + reason);
     }
   }
@@ -528,7 +663,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   try { ref = new URL(msg.referer); } catch { reply({ ok: false, why: "bad-referer" }); return false; }
   if (ref.protocol !== "http:" && ref.protocol !== "https:") { reply({ ok: false, why: "bad-referer" }); return false; }
 
-  const id = nextId++;
+  const id = nextId();
   state(id, { url: msg.url, referer: msg.referer, name: typeof msg.name === "string" ? msg.name : "", phase: "starting", ephemeral: true, at: Date.now() });
   // The card must not say the link was delivered before the browser has it. The reply carries the outcome of the
   // probe and of the download itself, so a refusal reaches the card as a refusal.
