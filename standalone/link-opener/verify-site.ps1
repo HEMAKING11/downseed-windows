@@ -409,7 +409,8 @@ function Test-Activation() {
 }
 
 # What the last press recorded about its own activation, read off the panel. A scripted press says no; a real one says
-# yes; a page with no activation API says unknown.function Say-Activation([string]$ws, [string]$label) {
+# yes; a page with no activation API says unknown.
+function Say-Activation([string]$ws, [string]$label) {
     $v = ""
     try { $v = Invoke-CdpEval $ws "(() => { const all = [...document.querySelectorAll('[data-user-active]')]; return all.length ? all[all.length - 1].dataset.userActive : 'unknown'; })()" } catch { $v = "unknown" }
     Say ("PROOF activation {0}-press={1}" -f $label, $v)
@@ -419,7 +420,8 @@ function Test-Activation() {
 # shipped worker, one line per case. Hema's case is case 2 - the file's own name, an HTML type, 564 bytes where the probe
 # measured 715 MB - and case 3 is the same page typed as a binary, which is the liar that beats a name check and a type
 # check both. Cases 4 and 5 are real downloads and must never be cancelled. This proves the logic; it cannot prove that
-# Chrome on his machine reports a refusal page the way we expect, and that is said rather than implied.function Test-DownloadReferer() {
+# Chrome on his machine reports a refusal page the way we expect, and that is said rather than implied.
+function Test-DownloadReferer() {
     $rid = 999001
     $url = 'https://httpbin.org/headers'
     $expr = @"
