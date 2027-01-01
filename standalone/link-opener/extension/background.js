@@ -326,6 +326,17 @@ async function run(id) {
 
   // No clear answer: no successful status, or a successful one that told us nothing about what it is. Not a page, not
   // a file - a question the probe could not answer, so the browser is asked instead of the file being refused.
+  if (!ok200 && head.status !== 0) {
+    // A status the server named is evidence, not the absence of it. The probe ran with the referer rule, so a 403 here
+    // means the rule did not reach our own request - and it will not reach the browser's either. Refusing with the
+    // status names the problem; handing over would buy him a tab and a sentence that says nothing.
+    const why = "السيرفر رد بـ " + head.status + (head.status === 403 ? " - مش قابل إن الطلب جاي من صفحة الموقع" : "") + "، فمفيش حاجة اتحفظت";
+    finish(id, "refused", why, "status", head.status);
+    return { ok: false, why: "status", status: head.status };
+  }
+
+  // What is left is genuinely unclear: a request that threw before we got here, a connection that died, or a
+  // successful answer that says nothing about what it is. None of those is a verdict, so the browser is asked.
   if (!ok200 || (!head.type && !head.disposition)) {
     return await handOverByNavigation(id, head.url, "السيرفر مردش رد واضح، فاللينك راح للمتصفح كتحميل عادي.");
   }
