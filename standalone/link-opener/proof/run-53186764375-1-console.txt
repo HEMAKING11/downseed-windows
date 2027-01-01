@@ -1,0 +1,182 @@
+PROOF runtime ps=7.6.11 clr=10.0.16 os=Microsoft Windows NT 10.0.26100.0
+PROOF zip name=downseed-link-opener-2.1.12.zip bytes=55845 sha256=478380c037e2efb4c247df3815e2ecc5eb854c4034de76bd4b362c0813dbba9e entries=15 extension-name=Downseed Link Opener
+PROOF app installed=no processes=0
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=8684 downloads=D:\a\_temp\link-opener-site-dl-4c7fd0aea7ee4e68b48bb86c11be313a
+PROOF worker url=chrome-extension://mdfooklfamhggcbecppnblokkecendip/background.js name=Downseed Link Opener
+PROOF downloads set=D:\a\_temp\link-opener-site-dl-4c7fd0aea7ee4e68b48bb86c11be313a by=browser
+PROOF header-probe {"ruleBeforeFetch":1,"fetchReferer":"https://myseed.sbs/","ruleAfterFetch":1}
+PROOF header-probe-fetch-referer https://myseed.sbs/
+PROOF dlprobe httpbin {"ruleId":999001,"asked":"https://httpbin.org/headers","steps":["rule-added"],"ruleBefore":1,"id":1,"ruleAfter":1,"state":"complete","bytes":414,"finalUrl":"https://httpbin.org/headers","askedUrl":"https://httpbin.org/headers","file":"D:\\a\\_temp\\link-opener-site-dl-4c7fd0aea7ee4e68b48bb86c11be313a\\headers.json","redirected":false}
+PROOF dlprobe-result httpbin state=complete bytes=414 error= redirected=no rule-before=1 rule-after=1
+PROOF dlprobe-address httpbin asked=https://httpbin.org/headers final=https://httpbin.org/headers
+PROOF header-probe-body {   "headers": {     "Accept-Encoding": "gzip, deflate, br, zstd",     "Accept-Language": "en-US,en;q=0.9",     "Host": "httpbin.org",     "Priority": "u=4, i",     "Sec-Fetch-Dest": "empty",     "Sec-Fetch-Mode": "navigate",     "Sec-Fetch-Site": "cross-site",     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"   } } 
+PROOF header-probe-download-referer absent
+PROOF activation worker-nav body={"url":"https://httpbin.org/headers","has":false,"body":"{\n  \"headers\": {\n    \"Accept\": \"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7\",\n    \"Accept-Encoding\": \"gzip, deflate, br, zstd\",\n    \"Accept-Language\": \"en-US,en;q=0.9\",\n    \"Host\": \"httpbin.org\",\n    \"Priority\": \"u=0, i\",\n    \"Sec-Ch-Ua\": \"\\\"Microsoft Edge\\\";v=\\\"159\\\", \\\"Not/A)Brand\\\";v=\\\"8\\\", \\\"Chromium\\\";v=\\\"159\\\"\",\n    \"Sec-Ch-Ua-Mobile\": \"?0\",\n    \"Sec-Ch-Ua-Platform\": \"\\\"Windows\\\"\",\n    \"Sec-Fetch-Dest\": \"document\",\n    \"Sec-Fetch-Mode\": \"navigate\",\n    \"Sec-Fetch-Site\": \"none\",\n    \"Upgrade-Insecure-Requests\": \"1\",\n    \"User-Agent\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ("}
+PROOF activation worker-nav sec-fetch-user=no
+PROOF activation script-click sec-fetch-user=no landed=yes
+PROOF activation script-click body={"url":"https://httpbin.org/headers","has":false,"body":"{\n  \"headers\": {\n    \"Accept\": \"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7\",\n    \"Accept-Encoding\": \"gzip, deflate, br, zstd\",\n    \"Accept-Language\": \"en-US,en;q=0.9\",\n    \"Host\": \"httpbin.org\",\n    \"Priority\": \"u=0, i\",\n    \"Sec-Ch-Ua\": \"\\\"Microsoft Edge\\\";v=\\\"159\\\", \\\"Not/A)Brand\\\";v=\\\"8\\\", \\\"Chromium\\\";v=\\\"159\\\"\",\n    \"Sec-Ch-Ua-Mobile\": \"?0\",\n    \"Sec-Ch-Ua-Platform\": \"\\\"Windows\\\"\",\n    \"Sec-Fetch-Dest\": \"document\",\n    \"Sec-Fetch-Mode\": \"navigate\",\n    \"Sec-Fetch-Site\": \"cross-site\",\n    \"Upgrade-Insecure-Requests\": \"1\",\n    \"User-Agent\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/53"}
+PROOF activation mouse-click sec-fetch-user=yes landed=yes
+PROOF activation mouse-click body={"url":"https://httpbin.org/headers","has":true,"body":"{\n  \"headers\": {\n    \"Accept\": \"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7\",\n    \"Accept-Encoding\": \"gzip, deflate, br, zstd\",\n    \"Accept-Language\": \"en-US,en;q=0.9\",\n    \"Host\": \"httpbin.org\",\n    \"Priority\": \"u=0, i\",\n    \"Sec-Ch-Ua\": \"\\\"Microsoft Edge\\\";v=\\\"159\\\", \\\"Not/A)Brand\\\";v=\\\"8\\\", \\\"Chromium\\\";v=\\\"159\\\"\",\n    \"Sec-Ch-Ua-Mobile\": \"?0\",\n    \"Sec-Ch-Ua-Platform\": \"\\\"Windows\\\"\",\n    \"Sec-Fetch-Dest\": \"document\",\n    \"Sec-Fetch-Mode\": \"navigate\",\n    \"Sec-Fetch-Site\": \"cross-site\",\n    \"Sec-Fetch-User\": \"?1\",\n    \"Upgrade-Insecure-Requests\": \"1\",\n    \"User-Agent\": \"Mozilla/5.0 (Windows NT 10.0"}
+PROOF predicate case=1 want=refuse got=refuse why=name ok=yes
+PROOF predicate case=2 want=refuse got=refuse why=type ok=yes
+PROOF predicate case=3 want=refuse got=refuse why=size ok=yes
+PROOF predicate case=4 want=pass got=pass why=none ok=yes
+PROOF predicate case=5 want=pass got=pass why=none ok=yes
+PROOF predicate case=6 want=pass got=pass why=none ok=yes
+PROOF predicate case=7 want=pass got=pass why=none ok=yes
+PROOF predicate case=8 want=pass got=pass why=none ok=yes
+PROOF predicate all=yes
+PROOF site domain=https://myseed.sbs/
+PROOF site search=https://myseed.sbs/find/?word=%D9%81%D9%8A%D9%84%D9%85&type=movies cards=24
+PROOF site page=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-avengers-doomsday-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ mark=1 cards-tried=1
+PROOF frame site-page path=D:\a\_temp\runs-53186764375\run-1\frame-site-page.png bytes=483107
+PROOF site qualities=[{"q":"تحميل 1080p","size":"2.58 GB · 3 سيرفرات"},{"q":"تحميل 720p","size":"1.37 GB · 3 سيرفرات"},{"q":"تحميل 480p","size":"803.10 MB · 3 سيرفرات"},{"q":"تحميل 360p","size":"535.96 MB · 3 سيرفرات"}]
+PROOF frame site-panel path=D:\a\_temp\runs-53186764375\run-1\frame-site-panel.png bytes=404688
+PROOF echo base=http://127.0.0.1:9447 referer=http://127.0.0.1:9447/page
+PROOF echo browser-cmdline="C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --load-extension=D:\a\_temp\link-opener-site-aaa956348dd440ae8f2743007b6c6b9f --disable-extensions-except=D:\a\_temp\link-opener-site-aaa956348dd440ae8f2743007b6c6b9f --user-data-dir=D:\a\_temp\link-opener-site-profile-9c377c4271f5435a8d2f86e04bd60d42 --remote-debugging-port=9347 --no-first-run --no-default-browser-check --disable-component-update --remote-allow-origins=* --enable-logging=stderr about:blank
+PROOF echo listening=9447
+PROOF primed gate=yes probe=200:application/octet-stream:561991694:ok
+PROOF echo site-path page=1 link=box-ok
+PROOF echo site-path after=http://127.0.0.1:9447/page
+PROOF echo rule=armed
+PROOF echo our-path button={"primed":true,"probe":"none","label":"نزّل","x":605,"y":483,"w":62,"h":32,"vh":608}
+PROOF echo our-path after=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-avengers-doomsday-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
+PROOF activation primed-click sec-fetch-user=yes landed=yes
+PROOF headers-table begin
+header                     | site path                                    | our path                                    
+accept                     | text/html,application/xhtml+xml,application/ | text/html,application/xhtml+xml,application/
+accept-encoding            | gzip, deflate, br, zstd                      | gzip, deflate, br, zstd                     
+accept-language            | en-US,en;q=0.9                               | en-US,en;q=0.9                              
+connection                 | keep-alive                                   | keep-alive                                  
+host                       | 127.0.0.1:9447                               | 127.0.0.1:9447                              
+referer                    | http://127.0.0.1:9447/page                   | http://127.0.0.1:9447/                      
+sec-ch-ua                  | "Microsoft Edge";v="159", "Not/A)Brand";v="8 | "Microsoft Edge";v="159", "Not/A)Brand";v="8
+sec-ch-ua-mobile           | ?0                                           | ?0                                          
+sec-ch-ua-platform         | "Windows"                                    | "Windows"                                   
+sec-fetch-dest             | document                                     | document                                    
+sec-fetch-mode             | navigate                                     | navigate                                    
+sec-fetch-site             | same-origin                                  | cross-site                                  
+sec-fetch-user             | ?1                                           | ?1                                          
+upgrade-insecure-requests  | 1                                            | 1                                           
+user-agent                 | Mozilla/5.0 (Windows NT 10.0; Win64; x64) Ap | Mozilla/5.0 (Windows NT 10.0; Win64; x64) Ap
+PROOF headers-table end
+PROOF headers-diff only-ours=[] only-site=[] differing=[referer,sec-fetch-site]
+PROOF site press=pressed تحميل 360p
+PROOF site card-after-press=["","","","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده."] tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-avengers-doomsday-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ rows=4
+PROOF activation site-press=unknown
+PROOF site kept card=yes tab=yes rows=yes expected-tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-avengers-doomsday-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
+PROOF site page-kept=yes
+PROOF site tabs before=1 after=1 restored-after=1s
+PROOF site resolved host=cdnfdcp2505.myseed.cfd name=[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4
+PROOF download file=[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4 state=in_progress bytes=8085504 total=561991694 url=https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4rijfbf6jgr6oad2rv5dw7gxtn/[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4
+PROOF diag site [["diag:317369151",{"at":1798831637238,"id":317369151,"referer":"https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-avengers-doomsday-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/","ruleId":317369158,"rules":[{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4rillv2vkidre7zgoe7vfdgxae/[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4|","id":980700,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]},{"filter":"|http://127.0.0.1:9447/ours|","id":900777,"types":["main_frame"]},{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4rijfbf6jgr6oad2rv5dw7gxtn/[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4|","id":317369158,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]}],"url":"https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4rijfbf6jgr6oad2rv5dw7gxtn/[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4"}]]
+PROOF cdp socket lost during Runtime.evaluate attempt=1 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=2 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=1 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=2 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=1 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=2 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=1 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=2 no answer to Runtime.evaluate within 8s
+PROOF addrprobe film unreadable
+PROOF dlprobe film {"ruleId":999002,"asked":"https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4rijfbf6jgr6oad2rv5dw7gxtn/[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4","steps":["rule-added"],"ruleBefore":1,"id":5,"ruleAfter":1,"state":"interrupted","error":"SERVER_FORBIDDEN","bytes":0,"finalUrl":"https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4rijfbf6jgr6oad2rv5dw7gxtn/[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4","askedUrl":"https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4rijfbf6jgr6oad2rv5dw7gxtn/[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4","file":"D:\\a\\_temp\\link-opener-site-dl-4c7fd0aea7ee4e68b48bb86c11be313a\\[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4","redirected":false}
+PROOF dlprobe-result film state=interrupted bytes=0 error=SERVER_FORBIDDEN redirected=no rule-before=1 rule-after=1
+PROOF dlprobe-address film asked=https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4rijfbf6jgr6oad2rv5dw7gxtn/[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4 final=https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4rijfbf6jgr6oad2rv5dw7gxtn/[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4
+PROOF frame site-download path=D:\a\_temp\runs-53186764375\run-1\frame-site-download.png bytes=402605
+PROOF site card-final=["","","","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده."]
+PROOF worker awake=yes
+PROOF guard inject=worker-gone started= url=http://127.0.0.1:9452/liar.mp4
+PROOF guard press=pressed
+PROOF guard card=["","","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده.","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده."]
+PROOF guard downloads=
+PROOF guard disk=nothing
+PROOF worker awake=yes
+PROOF nodl inject=worker-gone started= url=http://127.0.0.1:9451/hang
+PROOF nodl press=pressed
+PROOF nodl card=["","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده.","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده.","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده."]
+PROOF nodl tab=closed
+PROOF worker awake=yes
+PROOF cancel inject=worker-gone started= url=http://127.0.0.1:9453/slow.bin
+PROOF cancel press=pressed
+PROOF cancel t8=
+PROOF cancel download=
+PROOF cancel card=["اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده.","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده.","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده.","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده."]
+PROOF cancel disk=nothing
+PROOF download ui=closed
+PROOF download after-tab-closed state=in_progress bytes=443023360 before=8085504 grew=yes alive=yes
+PROOF disk file=[myseed].Avengers.Doomsday.2026.1080p.HDRip.mp4.crdownload bytes=253952
+PROOF disk file=[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4 bytes=561991694
+PROOF disk file=[myseed].Avengers.Doomsday.2026.480p.HDRip.mp4.crdownload bytes=40960
+PROOF disk file=[myseed].Avengers.Doomsday.2026.720p.HDRip.mp4.crdownload bytes=40960
+PROOF disk file=echo-4.txt bytes=707
+PROOF disk file=echo-5.txt bytes=702
+PROOF referer-maintab open={"ok":true,"tabId":1045056776}
+PROOF referer-maintab body={   "headers": {     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",     "Accept-Encoding": "gzip, deflate, br, zstd",     "Accept-Language": "en-US,en;q=0.9",     "Host": "httpbin.org",     "Priorit
+PROOF referer-maintab referer=https://myseed.sbs/
+PROOF series search=https://myseed.sbs/find/?word=%D9%85%D8%B3%D9%84%D8%B3%D9%84&type=series episodes=20
+PROOF series page=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-avengers-doomsday-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ mark=1 title=فيلم Avengers: Doomsday 2026 مترجم
+PROOF frame series-page path=D:\a\_temp\runs-53186764375\run-1\frame-series-page.png bytes=483107
+PROOF series episode where=التحميل المباشر · Downseed qualities=[{"q":"تحميل 1080p","size":"2.58 GB · 3 سيرفرات"},{"q":"تحميل 720p","size":"1.37 GB · 3 سيرفرات"},{"q":"تحميل 480p","size":"803.10 MB · 3 سيرفرات"},{"q":"تحميل 360p","size":"535.96 MB · 3 سيرفرات"}]
+PROOF frame series-panel path=D:\a\_temp\runs-53186764375\run-1\frame-series-panel.png bytes=404688
+PROOF series back=no-back
+PROOF series list count= rows=[]
+PROOF series list none-on-page qualities=yes
+PROOF frame series-list path=D:\a\_temp\runs-53186764375\run-1\frame-series-list.png bytes=404688
+PROOF series pick=no-rows
+PROOF series picked where=التحميل المباشر · Downseed qualities=[{"q":"تحميل 1080p","size":"2.58 GB · 3 سيرفرات"},{"q":"تحميل 720p","size":"1.37 GB · 3 سيرفرات"},{"q":"تحميل 480p","size":"803.10 MB · 3 سيرفرات"},{"q":"تحميل 360p","size":"535.96 MB · 3 سيرفرات"}]
+PROOF frame series-picked path=D:\a\_temp\runs-53186764375\run-1\frame-series-picked.png bytes=404688
+PROOF series press=pressed تحميل 360p
+PROOF series card-after-press=["","","","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده."] tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-avengers-doomsday-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ rows=4 picked-rows=4 expected-tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-avengers-doomsday-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
+PROOF activation series-press=unknown
+PROOF series kept card=yes tab=yes rows=yes
+PROOF series page-kept=yes
+PROOF series tabs before=2 after=2 restored-after=0s
+PROOF series resolved host=cdnfdcp2505.myseed.cfd name=[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4
+PROOF series download file=[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4 state=in_progress bytes=14131200 total=561991694 url=https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4rijehpzjmvlnwqadpk4mv4dgf/[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4
+PROOF frame series-download path=D:\a\_temp\runs-53186764375\run-1\frame-series-download.png bytes=402605
+PROOF series second-press=pressed تحميل 1080p
+PROOF series two-at-once first=[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4 second=[myseed].Avengers.Doomsday.2026.1080p.HDRip.mp4
+PROOF frame series-two path=D:\a\_temp\runs-53186764375\run-1\frame-series-two.png bytes=402460
+PROOF series ui=closed
+PROOF series after-tab-closed first state=in_progress/50995200b/ before=14131200 grew=yes alive=yes
+PROOF series after-tab-closed second state=in_progress/14155776b/ before=2097152 grew=yes alive=yes
+PROOF diag series [["diag:317369151",{"at":1798831637238,"id":317369151,"referer":"https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-avengers-doomsday-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/","ruleId":317369158,"rules":[{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4rillv2vkidre7zgoe7vfdgxae/[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4|","id":980700,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]},{"filter":"|http://127.0.0.1:9447/ours|","id":900777,"types":["main_frame"]},{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4rijfbf6jgr6oad2rv5dw7gxtn/[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4|","id":317369158,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]}],"url":"https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4rijfbf6jgr6oad2rv5dw7gxtn/[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4"}],["diag:318153712",{"at":1798831715685,"id":318153712,"referer":"https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-avengers-doomsday-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/","ruleId":318153713,"rules":[{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4rillv2vkidre7zgoe7vfdgxae/[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4|","id":980700,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]},{"filter":"|http://127.0.0.1:9447/ours|","id":900777,"types":["main_frame"]},{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4rijfbf6jgr6oad2rv5dw7gxtn/[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4|","id":999004,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]},{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq2aavtfsrnuwfuyj6id7pbvle7472h2vl6dqkeu6hfszcadcio6rek7j7645nkrr3t6xdk/[myseed].Avengers.Doomsday.2026.480p.HDRip.mp4|","id":318153713,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]}],"url":"https://cdnfdcp2505.myseed.cfd/d/cqq2aavtfsrnuwfuyj6id7pbvle7472h2vl6dqkeu6hfszcadcio6rek7j7645nkrr3t6xdk/[myseed].Avengers.Doomsday.2026.480p.HDRip.mp4"}],["diag:319981753",{"at":1798831898518,"id":319981753,"referer":"https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-avengers-doomsday-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/","ruleId":319981758,"rules":[{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4rillv2vkidre7zgoe7vfdgxae/[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4|","id":980700,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]},{"filter":"|http://127.0.0.1:9447/ours|","id":900777,"types":["main_frame"]},{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq2aavtfsrnuwfuyj6id7pbvle7472h2vl6dqkeu6hfszcadcio6rek7j7645nkrr3t6xdk/[myseed].Avengers.Doomsday.2026.480p.HDRip.mp4|","id":318153713,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]},{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq2cavtfsrnuwfuyj6np6xw7lj4idquxw5ek2cfdgt22ejfgj3jmgbtwip7lzsuded6hhum/[myseed].Avengers.Doomsday.2026.720p.HDRip.mp4|","id":319981758,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]}],"url":"https://cdnfdcp2505.myseed.cfd/d/cqq2cavtfsrnuwfuyj6np6xw7lj4idquxw5ek2cfdgt22ejfgj3jmgbtwip7lzsuded6hhum/[myseed].Avengers.Doomsday.2026.720p.HDRip.mp4"}],["diag:320925760",{"at":1798831992918,"id":320925760,"referer":"https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-avengers-doomsday-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/","ruleId":320925764,"rules":[{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq2eavtfsrnuwfuyj6jpzfwvyibmclqb6qim4kqbqw4nt64mrdw6onh4ch4nc4fowfmn5yb/[myseed].Avengers.Doomsday.2026.1080p.HDRip.mp4|","id":320925764,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]}],"url":"https://cdnfdcp2505.myseed.cfd/d/cqq2eavtfsrnuwfuyj6jpzfwvyibmclqb6qim4kqbqw4nt64mrdw6onh4ch4nc4fowfmn5yb/[myseed].Avengers.Doomsday.2026.1080p.HDRip.mp4"}],["diag:322508981",{"at":1798832151209,"id":322508981,"referer":"https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-avengers-doomsday-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/","ruleId":322508989,"rules":[{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq2eavtfsrnuwfuyj6jpzfwvyibmclqb6qim4kqbqw4nt64mrdw6onh4ch4nc4fowfmn5yb/[myseed].Avengers.Doomsday.2026.1080p.HDRip.mp4|","id":320925764,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]},{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4rijehpzjmvlnwqadpk4mv4dgf/[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4|","id":322508989,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]}],"url":"https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4rijehpzjmvlnwqadpk4mv4dgf/[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4"}],["diag:322593212",{"at":1798832159793,"id":322593212,"referer":"https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-avengers-doomsday-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/","ruleId":322593214,"rules":[{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq2eavtfsrnuwfuyj6jpzfwvyibmclqb6qim4kqbqw4nt64mrdw6onh4ch4nc4fowfmn5yb/[myseed].Avengers.Doomsday.2026.1080p.HDRip.mp4|","id":320925764,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]},{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4rijehpzjmvlnwqadpk4mv4dgf/[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4|","id":322508989,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]},{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq2eavtfsrnuwfuyj6jpzfwvyibmclqb6qim4kqbqw4nt64mtxnvreddkuv2c2vkqgehij5/[myseed].Avengers.Doomsday.2026.1080p.HDRip.mp4|","id":322593214,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]}],"url":"https://cdnfdcp2505.myseed.cfd/d/cqq2eavtfsrnuwfuyj6jpzfwvyibmclqb6qim4kqbqw4nt64mtxnvreddkuv2c2vkqgehij5/[myseed].Avengers.Doomsday.2026.1080p.HDRip.mp4"}]]
+PROOF cdp socket lost during Runtime.evaluate attempt=1 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=2 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=1 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=2 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=1 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=2 no answer to Runtime.evaluate within 8s
+PROOF addrprobe series {"ruleId":999003,"asked":"https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4rijehpzjmvlnwqadpk4mv4dgf/[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4","bare":{"status":503,"headers":{"content-type":"text/html","server":"cloudflare","cf-cache-status":"BYPASS","cf-ray":"a733f9c0af6da1fb-MSP","content-disposition":"attachment"},"body":"<!DOCTYPE html>\r\n<html>\r\n<head>\r\n<title>Error</title>\r\n<style>\r\n    body {\r\n        width: 35em;\r\n        margin: 0 auto;\r\n        font-family: Tahoma, Verdana, Arial, sans-serif;\r\n    }\r\n</style>\r\n</head>\r\n<body>\r\n<h1>An error occurred.</h1>\r\n<p>Sorry, the page you are looking for is currently unavailable.<br/>\r\nPlease try again later.</p>\r\n<p>If you are the system administrator of this resource "},"ruled":{"status":503,"headers":{"content-type":"text/html","server":"cloudflare","cf-cache-status":"BYPASS","cf-ray":"a733f9c18f80a1fb-MSP","content-disposition":"attachment"},"body":"<!DOCTYPE html>\r\n<html>\r\n<head>\r\n<title>Error</title>\r\n<style>\r\n    body {\r\n        width: 35em;\r\n        margin: 0 auto;\r\n        font-family: Tahoma, Verdana, Arial, sans-serif;\r\n    }\r\n</style>\r\n</head>\r\n<body>\r\n<h1>An error occurred.</h1>\r\n<p>Sorry, the page you are looking for is currently unavailable.<br/>\r\nPlease try again later.</p>\r\n<p>If you are the system administrator of this resource "}}
+PROOF addrprobe-bare series status=503 headers={"content-type":"text/html","server":"cloudflare","cf-cache-status":"BYPASS","cf-ray":"a733f9c0af6da1fb-MSP","content-disposition":"attachment"}
+PROOF addrprobe-bare-body series <!DOCTYPE html> <html> <head> <title>Error</title> <style>     body {         width: 35em;         margin: 0 auto;         font-family: Tahoma, Verdana, Arial, sans-serif;     } </style> </head> <body> <h1>An error occurred.</h1> <p>Sorry, the page you are looking for is currently unavailable.<br/> Please try again later.</p> <p>If you are the system administrator of this resource 
+PROOF addrprobe-ruled series status=503
+PROOF dlprobe series {"ruleId":999005,"asked":"https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4rijehpzjmvlnwqadpk4mv4dgf/[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4","steps":["rule-added"],"ruleBefore":1,"id":11,"ruleAfter":1,"state":"interrupted","error":"SERVER_FORBIDDEN","bytes":0,"finalUrl":"https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4rijehpzjmvlnwqadpk4mv4dgf/[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4","askedUrl":"https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4rijehpzjmvlnwqadpk4mv4dgf/[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4","file":"D:\\a\\_temp\\link-opener-site-dl-4c7fd0aea7ee4e68b48bb86c11be313a\\[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4","redirected":false}
+PROOF dlprobe-result series state=interrupted bytes=0 error=SERVER_FORBIDDEN redirected=no rule-before=1 rule-after=1
+PROOF dlprobe-address series asked=https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4rijehpzjmvlnwqadpk4mv4dgf/[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4 final=https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4rijehpzjmvlnwqadpk4mv4dgf/[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4
+PROOF pageproof inject=injected
+PROOF cdp socket lost during Runtime.evaluate attempt=1 Exception calling "GetResult" with "0" argument(s): "The remote party closed the WebSocket connection without completing the close handshake."
+PROOF cdp connect attempt=1 url=ws://127.0.0.1:9347/devtools/page/935E101CD25554F7781161E47B6A683B error=Exception calling "GetResult" with "0" argument(s): "The server returned status code '500' when status code '101' was expected."
+PROOF cdp connect attempt=2 url=ws://127.0.0.1:9347/devtools/page/935E101CD25554F7781161E47B6A683B error=Exception calling "GetResult" with "0" argument(s): "The server returned status code '500' when status code '101' was expected."
+PROOF cdp connect attempt=3 url=ws://127.0.0.1:9347/devtools/page/935E101CD25554F7781161E47B6A683B error=Exception calling "GetResult" with "0" argument(s): "The server returned status code '500' when status code '101' was expected."
+PROOF pageproof walk={"marks":1,"epRows":0,"rows":4,"go":4,"enabled":4,"states":[]}
+PROOF pageproof press-0=pressed نزّل states=["بندوّر على اللينك…"]
+PROOF pageproof fresh-tab=2205DF7ACD701A56FBDB0D57C51799DE press=pressed نزّل
+PROOF pageproof press=pressed نزّل
+PROOF pageproof read={"handoff":{"phase":"downloading","message":"اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده.","reason":"","detail":"","url":"https://cdnfdcp2505.myseed.cfd/d/cqq2eavtfsrnuwfuyj6jpzfwvyibmclqb6qim4kqbqw4nt64mtxnvreddkuv2c2vkqgehij5/[myseed].Avengers.Doomsday.2026.1080p.HDRip.mp4"},"downloads":[{"state":"in_progress","name":"D:\\a\\_temp\\link-opener-site-dl-4c7fd0aea7ee4e68b48bb86c11be313a\\[myseed].Avengers.Doomsday.2026.1080p.HDRip.mp4","bytes":295174144,"total":2772089277,"mime":"application/octet-stream","url":"https://cdnfdcp2505.myseed.cfd/d/cqq2eavtfsrnuwfuyj6jpzfwvyibmclqb6qim4kqbqw4nt6"},{"state":"in_progress","name":"D:\\a\\_temp\\link-opener-site-dl-4c7fd0aea7ee4e68b48bb86c11be313a\\[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4","bytes":408420352,"total":561991694,"mime":"application/octet-stream","url":"https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4"},{"state":"in_progress","name":"D:\\a\\_temp\\link-opener-site-dl-4c7fd0aea7ee4e68b48bb86c11be313a\\[myseed].Avengers.Doomsday.2026.1080p.HDRip.mp4","bytes":1340604416,"total":2772089277,"mime":"application/octet-stream","url":"https://cdnfdcp2505.myseed.cfd/d/cqq2eavtfsrnuwfuyj6jpzfwvyibmclqb6qim4kqbqw4nt6"},{"state":"in_progress","name":"D:\\a\\_temp\\link-opener-site-dl-4c7fd0aea7ee4e68b48bb86c11be313a\\[myseed].Avengers.Doomsday.2026.720p.HDRip.mp4","bytes":624427008,"total":1475002782,"mime":"application/octet-stream","url":"https://cdnfdcp2505.myseed.cfd/d/cqq2cavtfsrnuwfuyj6np6xw7lj4idquxw5ek2cfdgt22ej"},{"state":"complete","name":"D:\\a\\_temp\\link-opener-site-dl-4c7fd0aea7ee4e68b48bb86c11be313a\\[myseed].Avengers.Doomsday.2026.360p.HDRip.mp4","bytes":561991694,"total":561991694,"mime":"application/octet-stream","url":"https://cdnfdcp2505.myseed.cfd/d/cqq2oavtfsrnuwfuyj6jd2hx63syni5y5lt4scag75e7mq4"},{"state":"complete","name":"D:\\a\\_temp\\link-opener-site-dl-4c7fd0aea7ee4e68b48bb86c11be313a\\echo-4.txt","bytes":707,"total":707,"mime":"application/octet-stream","url":"http://127.0.0.1:9447/site"},{"state":"complete","name":"D:\\a\\_temp\\link-opener-site-dl-4c7fd0aea7ee4e68b48bb86c11be313a\\echo-5.txt","bytes":702,"total":702,"mime":"application/octet-stream","url":"http://127.0.0.1:9447/ours"},{"state":"complete","name":"D:\\a\\_temp\\link-opener-site-dl-4c7fd0aea7ee4e68b48bb86c11be313a\\[myseed].Avengers.Doomsday.2026.480p.HDRip.mp4","bytes":842110056,"total":842110056,"mime":"application/octet-stream","url":"https://cdnfdcp2505.myseed.cfd/d/cqq2aavtfsrnuwfuyj6id7pbvle7472h2vl6dqkeu6hfszc"}],"removed":true}
+PROOF pageproof card=downloading phase=downloading detail=
+PROOF pageproof entries-left=0
+PROOF pageproof disk-crdownload=0 
+PROOF pageproof disk-left=0 
+PROOF cdp connect attempt=1 url=ws://127.0.0.1:9347/devtools/page/935E101CD25554F7781161E47B6A683B error=Exception calling "GetResult" with "0" argument(s): "The server returned status code '500' when status code '101' was expected."
+PROOF cdp connect attempt=2 url=ws://127.0.0.1:9347/devtools/page/935E101CD25554F7781161E47B6A683B error=Exception calling "GetResult" with "0" argument(s): "The server returned status code '500' when status code '101' was expected."
+PROOF cdp connect attempt=3 url=ws://127.0.0.1:9347/devtools/page/935E101CD25554F7781161E47B6A683B error=Exception calling "GetResult" with "0" argument(s): "The server returned status code '500' when status code '101' was expected."
+PROOF series second-press states=unreadable could not open a devtools socket to ws://127.0.0.1:9347/devtools/page/935E101CD25554F7781161E47B6A683B after 3 attempts
+PROOF series second-press states= saved-pages=0
+PROOF series two-at-once both-arrived=yes second-refused-page=no grewA=yes grewB=yes both-named=yes second=present
+PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes
+PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=yes page-proof=no
+PROOF result page-guard=no
+PROOF result referer-maintab referer=yes
+PROOF result no-download card=no tab=no wire=no
+PROOF: FAIL - see the lines above for which fact did not hold
