@@ -920,6 +920,15 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
         url: res.url || msg.url,
         type: (res.headers.get("content-type") || "").toLowerCase(),
         disposition: (res.headers.get("content-disposition") || "").toLowerCase(),
+        // How big it says it is. A server that ignores Range answers 200 with the whole file, and the only honest way to
+        // tell a film from a 500-byte page wearing a film's type is the size it admits to. Content-Range carries the
+        // total when the range was honoured; Content-Length carries it when it was not.
+        length: Number(res.headers.get("content-length") || 0),
+        total: (() => {
+          const cr = res.headers.get("content-range") || "";
+          const m = /\/\s*(\d+)\s*$/.exec(cr);
+          return m ? Number(m[1]) : 0;
+        })(),
         text: body,
       });
     } catch (err) {

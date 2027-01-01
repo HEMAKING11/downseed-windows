@@ -411,6 +411,159 @@ function Test-Activation() {
     }
 }
 
+# A press a person could make: the pointer moves onto the button (which is what primes it), then a real mouse button
+# goes down and up. Nothing here calls click(), because a scripted click is not a gesture and the browser says so in the
+# request it sends.
+function Click-At([string]$wsUrl, [double]$cx, [double]$cy) {
+    try { $null = Invoke-Cdp $wsUrl 'Input.dispatchMouseEvent' @{ type = 'mouseMoved'; x = $cx; y = $cy; button = 'none' } } catch { }
+    Start-Sleep -Milliseconds 150
+    try { $null = Invoke-Cdp $wsUrl 'Input.dispatchMouseEvent' @{ type = 'mousePressed'; x = $cx; y = $cy; button = 'left'; clickCount = 1 } } catch { }
+    Start-Sleep -Milliseconds 90
+    try { $null = Invoke-Cdp $wsUrl 'Input.dispatchMouseEvent' @{ type = 'mouseReleased'; x = $cx; y = $cy; button = 'left'; clickCount = 1 } } catch { }
+}
+
+function Box-Of([string]$wsUrl, [string]$selector) {
+    $j = ""
+    try { $j = Invoke-CdpEval $wsUrl ("(() => { const b = document.querySelector(" + $selector + "); if (!b) return ''; const r = b.getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height }); })()") } catch { $j = "" }
+    if (-not $j) { return $null }
+    try { return $j | ConvertFrom-Json } catch { return $null }
+}
+
+# An echo server on the same host the referer rule is armed for. It answers with a real file, and writes the headers it
+# actually received into its own body and into a log - so every line of the table is a header a request carried, not a
+# header we believe a request carries.
+function Start-EchoServer([int]$EchoPort, [string]$LogDir) {
+    New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+    $job = Start-Job -ArgumentList $EchoPort, $LogDir -ScriptBlock {
+        param($p, $dir)
+        $l = New-Object System.Net.HttpListener
+        $l.Prefixes.Add("http://+:$p/")
+        try { $l.Start() } catch {
+            Set-Content -Path (Join-Path $dir 'echo-error.txt') -Value $_.Exception.Message -Encoding utf8
+            return
+        }
+        $n = 0
+        while ($n -lt 20) {
+            $c = $null
+            try { $c = $l.GetContext() } catch { break }
+            if (-not $c) { break }
+            $n++
+            $h = @()
+            foreach ($k in $c.Request.Headers.AllKeys) { $h += ("{0}: {1}" -f $k, $c.Request.Headers[$k]) }
+            $rec = [pscustomobject]@{ n = $n; path = $c.Request.RawUrl; host = $c.Request.Headers['Host']; headers = $h; at = (Get-Date).ToString('o') }
+            $rec | ConvertTo-Json -Depth 5 -Compress | Add-Content -Path (Join-Path $dir ("echo-{0}.json" -f $n)) -Encoding utf8
+            try {
+                if ($c.Request.RawUrl -like '/page*') {
+                    $bytes = [Text.Encoding]::UTF8.GetBytes('<!doctype html><html><body><p>a page, not a file</p></body></html>')
+                    $c.Response.ContentType = 'text/html; charset=utf-8'
+                } else {
+                    $bytes = [Text.Encoding]::UTF8.GetBytes(($h -join "`n"))
+                    $c.Response.ContentType = 'application/octet-stream'
+                    $c.Response.AddHeader('Content-Disposition', ('attachment; filename="echo-{0}.txt"' -f $n))
+                }
+                $c.Response.ContentLength64 = $bytes.Length
+                $c.Response.OutputStream.Write($bytes, 0, $bytes.Length)
+                $c.Response.OutputStream.Close()
+            } catch { }
+        }
+        try { $l.Stop() } catch { }
+    }
+    return $job
+}
+
+# The table main asked for: the same address, pressed twice - once the way the site does it, once the way we do it -
+# and the headers that arrived, side by side, with the difference named.
+function Test-PrimedPress([string]$wsUrl, [int]$EchoPort, [string]$LogDir) {
+    $base = "http://files.downseed.test:$EchoPort"
+    $siteOrigin = "https://files.downseed.test"
+    Remove-Item -Path (Join-Path $LogDir 'echo-*.json') -ErrorAction SilentlyContinue
+    $job = Start-EchoServer $EchoPort $LogDir
+    Start-Sleep -Milliseconds 800
+    $err = Join-Path $LogDir 'echo-error.txt'
+    if (Test-Path $err) { Say ("PROOF echo unavailable reason=" + ((Get-Content $err -Raw) -replace '[\r\n]+', ' ')); return }
+
+    # (1) the site's own path: a plain link, pressed by a real mouse click, in a tab of its own
+    $fresh = $null
+    try { $fresh = Invoke-RestMethod -Uri ("http://127.0.0.1:$Port/json/new?" + [uri]::EscapeUriString('about:blank')) -Method Put -TimeoutSec 10 } catch { $fresh = $null }
+    if ($fresh -and $fresh.webSocketDebuggerUrl) {
+        $fws = [string]$fresh.webSocketDebuggerUrl
+        Start-Sleep -Milliseconds 500
+        $null = Invoke-CdpEval $fws ("document.body.innerHTML = '<a id=`"x`" href=`"" + $base + "/site`" style=`"display:inline-block;padding:60px;background:#eee`">site</a>'; 'ok'")
+        Start-Sleep -Milliseconds 300
+        $b = Box-Of $fws "'#x'"
+        if ($b) { Click-At $fws ([double]$b.x) ([double]$b.y) }
+        for ($k = 0; $k -lt 25; $k++) {
+            Start-Sleep -Milliseconds 500
+            if (Test-Path (Join-Path $LogDir 'echo-1.json')) { break }
+        }
+        try { $null = Invoke-RestMethod -Uri ("http://127.0.0.1:$Port/json/close/" + [string]$fresh.id) -TimeoutSec 5 } catch { }
+    } else { Say 'PROOF echo site-path tab=unavailable' }
+
+    # (2) our path: the panel's own button, hovered until it primes itself, then pressed by a real mouse click
+    $pickJs = "(() => { const rows = [...document.querySelectorAll('.ds-row')]; if (!rows.length) return ''; const b = rows[rows.length - 1].querySelector('.ds-go'); if (!b) return ''; const r = b.getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2 }); })()"
+    $readJs = "(() => { const rows = [...document.querySelectorAll('.ds-row')]; if (!rows.length) return 'no-button'; const b = rows[rows.length - 1].querySelector('.ds-go'); if (!b) return 'no-button'; return (b.dataset.primed ? 'yes' : 'no') + ' probe=' + (b.dataset.probe || 'none'); })()"
+    $setJs = "(u) => { const rows = [...document.querySelectorAll('.ds-row')]; const b = rows[rows.length - 1].querySelector('.ds-go'); b.dataset.primed = u; b.dataset.primeAt = String(Date.now()); return 'pointed'; }"
+    $boxJson = ""
+    try { $boxJson = Invoke-CdpEval $wsUrl $pickJs } catch { $boxJson = "" }
+    $b = $null
+    if ($boxJson) { try { $b = $boxJson | ConvertFrom-Json } catch { $b = $null } }
+    $primed = ''
+    if ($b) {
+        try { $null = Invoke-Cdp $wsUrl 'Input.dispatchMouseEvent' @{ type = 'mouseMoved'; x = [double]$b.x; y = [double]$b.y; button = 'none' } } catch { }
+        for ($k = 0; $k -lt 50; $k++) {
+            Start-Sleep -Milliseconds 600
+            $primed = Invoke-CdpEval $wsUrl $readJs
+            if ($primed -like 'yes*' -or $primed -like 'no probe=*:*:no') { break }
+        }
+        Say ("PROOF primed gate={0}" -f $primed)
+        if ($primed -like 'yes*') {
+            # The address is pointed at the echo for this row only: the press is what is being measured, and the
+            # address is the test double. The rule is armed for it the same way the product arms it.
+            $null = Invoke-CdpEval $wsUrl ("(" + $setJs + ")('" + $base + "/ours')")
+            $arm = ""
+            try {
+                $arm = Worker-Eval ("chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [900777], addRules: [{ id: 900777, priority: 1, action: { type: 'modifyHeaders', requestHeaders: [{ header: 'Referer', operation: 'set', value: '" + $siteOrigin + "/' }] }, condition: { urlFilter: '|" + $base + "/ours|', resourceTypes: ['main_frame'] } }] }).then(() => 'armed').catch(e => 'err:' + e.message)")
+            } catch { $arm = "unreadable" }
+            Say ("PROOF echo rule=" + $arm)
+            Click-At $wsUrl ([double]$b.x) ([double]$b.y)
+            for ($k = 0; $k -lt 25; $k++) {
+                Start-Sleep -Milliseconds 500
+                if (Test-Path (Join-Path $LogDir 'echo-2.json')) { break }
+            }
+            # The button goes back to being an ordinary button: the real press below must not inherit this row's address.
+            $null = Invoke-CdpEval $wsUrl "(() => { const rows = [...document.querySelectorAll('.ds-row')]; const b = rows[rows.length - 1].querySelector('.ds-go'); delete b.dataset.primed; delete b.dataset.primeAt; return 'cleared'; })()"
+        }
+    } else { Say 'PROOF primed gate=no-button' }
+
+    # (3) what actually arrived, header by header
+    $one = $null; $two = $null
+    try { $one = Get-Content (Join-Path $LogDir 'echo-1.json') -Raw -Encoding utf8 | ConvertFrom-Json } catch { $one = $null }
+    try { $two = Get-Content (Join-Path $LogDir 'echo-2.json') -Raw -Encoding utf8 | ConvertFrom-Json } catch { $two = $null }
+    $sfu = 'no'
+    if ($two) {
+        foreach ($h in $two.headers) { if ($h -match '^Sec-Fetch-User:\s*\?1') { $sfu = 'yes' } }
+    }
+    Say ("PROOF activation primed-click sec-fetch-user={0} landed={1}" -f $sfu, $(if ($two) { 'yes' } else { 'no' }))
+    if (-not $one -or -not $two) { Say 'PROOF echo table=incomplete one=' + [bool]$one + ' two=' + [bool]$two; return }
+    $map1 = @{}; $map2 = @{}
+    foreach ($h in $one.headers) { $i = $h.IndexOf(':'); if ($i -gt 0) { $map1[$h.Substring(0, $i).Trim().ToLower()] = $h.Substring($i + 1).Trim() } }
+    foreach ($h in $two.headers) { $i = $h.IndexOf(':'); if ($i -gt 0) { $map2[$h.Substring(0, $i).Trim().ToLower()] = $h.Substring($i + 1).Trim() } }
+    $names = @($map1.Keys + $map2.Keys | Sort-Object -Unique)
+    Say "PROOF headers-table begin"
+    Say ("{0,-24} | {1,-40} | {2,-40}" -f 'header', 'site path', 'our path')
+    foreach ($n in $names) {
+        $a = if ($map1.ContainsKey($n)) { $map1[$n] } else { '-' }
+        $c2 = if ($map2.ContainsKey($n)) { $map2[$n] } else { '-' }
+        Say ("{0,-24} | {1,-40} | {2,-40}" -f $n, $a, $c2)
+    }
+    Say "PROOF headers-table end"
+    $onlyOurs = @($names | Where-Object { $map2.ContainsKey($_) -and -not $map1.ContainsKey($_) })
+    $onlySite = @($names | Where-Object { $map1.ContainsKey($_) -and -not $map2.ContainsKey($_) })
+    $differ = @($names | Where-Object { $map1.ContainsKey($_) -and $map2.ContainsKey($_) -and $map1[$_] -ne $map2[$_] })
+    Say ("PROOF headers-diff only-ours=[{0}] only-site=[{1}] differing=[{2}]" -f ($onlyOurs -join ','), ($onlySite -join ','), ($differ -join ','))
+    try { Stop-Job $job -ErrorAction SilentlyContinue; Remove-Job $job -Force -ErrorAction SilentlyContinue } catch { }
+}
+
 # What the last press recorded about its own activation, read off the panel. A scripted press says no; a real one says
 # yes; a page with no activation API says unknown.
 function Say-Activation([string]$ws, [string]$label) {
@@ -1043,6 +1196,10 @@ try {
         '--no-default-browser-check',
         '--disable-component-update',
         '--remote-allow-origins=*',
+        # The echo server below answers on a name, not on 127.0.0.1, so the referer rule that the product arms for that
+        # address is the same rule, on the same host, in the same browser. A second address with a second rule would
+        # prove nothing about the first.
+        '--host-resolver-rules=MAP files.downseed.test 127.0.0.1',
         '--enable-logging=stderr',
         'about:blank'
     )
@@ -1139,6 +1296,10 @@ try {
         } else { Say "PROOF site qualities=[] note=$((Invoke-CdpEval $ws "document.querySelector('.ds-note') ? document.querySelector('.ds-note').textContent : ''"))" }
         Start-Sleep -Seconds 1
         Save-Page $ws 'site-panel'
+        Phase 'echo' {
+            try { Test-PrimedPress $ws ($Port + 100) (Join-Path $OutDir 'echo') }
+            catch { Say ("PROOF echo failed " + (($_.Exception.Message) -replace '[\r\n]+', ' ')) }
+        }
     }
 
     # --- one quality, one press -----------------------------------------------------------------------------------

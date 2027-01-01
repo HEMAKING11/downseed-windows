@@ -192,7 +192,8 @@
     if (looksPage) return { file: false, why: "page" };
     // The evidence travels with the verdict: the primed press is only allowed to take the page he is reading when the
     // address answered as a file and said so with a status that only a file gets.
-    return { file: true, status: Number(res.status) || 0, type: type };
+    const size = Math.max(Number(res.total) || 0, Number(res.length) || 0);
+    return { file: true, status: Number(res.status) || 0, type: type, size: size };
   }
 
   // A server's link to the file's own address: the server's page, then whatever form it puts up, until a page names
@@ -423,6 +424,7 @@
     let file = "";
     let fileStatus = 0;
     let fileType = "";
+    let fileSize = 0;
     let lastWhy = "";
     for (const cand of ranked) {
       try {
@@ -434,13 +436,14 @@
         file = addr;
         fileStatus = probe.status || 0;
         fileType = String(probe.type || "");
+        fileSize = Number(probe.size) || 0;
         break;
       } catch (err) {
         lastWhy = String((err && err.message) || err);
       }
     }
     if (!file) throw new Error(lastWhy || "not-a-file");
-    return { addr: file, status: fileStatus, type: fileType };
+    return { addr: file, status: fileStatus, type: fileType, size: fileSize };
   }
 
     for (const q of qualities) {
@@ -468,8 +471,18 @@
           // Not optional: the page he is reading is only given up for a file that proved it is one. A page, an unclear
           // answer, or anything that is not 200/206 leaves the button unprimed, and the press falls back to the route it
           // has always used - a background tab - where a wrong answer costs nothing of his.
-          if (!(r.status === 200 || r.status === 206)) return;
-          if (/^text\/html/i.test(r.type)) { setState(state, ""); return; }
+          // 206 means the server honoured the range we asked for, which only a file does. 200 means it ignored it and
+          // sent everything: then the size it admits to has to be much larger than the kilobyte we asked for, or we
+          // cannot tell a film from a small page wearing a film's content type. No size, no trust - and the press goes
+          // back to the route that costs him nothing.
+          const trusted = r.status === 206 ||
+            (r.status === 200 && Number(r.size) > 65536);
+          if (!trusted || /^text\/html/i.test(r.type)) {
+            button.dataset.probe = r.status + ":" + (r.type || "?") + ":" + (Number(r.size) || 0) + ":no";
+            return;
+          }
+          // What the gate saw, on the button, so a row can print the evidence instead of the verdict.
+          button.dataset.probe = r.status + ":" + (r.type || "?") + ":" + (Number(r.size) || 0) + ":ok";
           button.dataset.primed = r.addr;
           button.dataset.primeAt = String(Date.now());
           chrome.runtime.sendMessage({ type: "downseed-prime", url: r.addr, referer: location.origin + "/", name: q.title || "" }).catch(() => {});
