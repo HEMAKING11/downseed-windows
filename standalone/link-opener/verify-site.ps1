@@ -105,6 +105,35 @@ function Get-CdpSocket([string]$wsUrl) {
 # A socket the harness has lost faith in is thrown away rather than reused: a call that timed out may have left a reply
 # unread in the pipe, and every question asked on that pipe afterwards waits behind it. Reopening is cheap; a row that
 # waits on a socket nobody will ever answer is not.
+# The three proofs below need to change the extension's own session rules, and the service worker is the one target that
+# keeps refusing to answer: it reports awake, then returns nothing at all, and every attempt to read it back has cost the
+# row minutes. An extension page has the same API and answers like a page does, so the rule is injected there instead -
+# a tab is opened, the call is made, the tab is closed, and the rule stays because a session rule belongs to the
+# extension and not to the page that set it. The worker is still tried second, so nothing that worked before is lost.
+function Ext-Page-Eval([string]$expr) {
+    if (-not $script:extId) { return $null }
+    $url = "chrome-extension://$($script:extId)/popup.html"
+    $opened = $null
+    try { $opened = Invoke-RestMethod -Uri ("http://127.0.0.1:$Port/json/new?" + [uri]::EscapeUriString($url)) -Method Put -TimeoutSec 10 } catch { $opened = $null }
+    $t = $null
+    for ($i = 0; $i -lt 20; $i++) {
+        Start-Sleep -Milliseconds 300
+        $t = @(Get-Targets | Where-Object { $_.type -eq 'page' -and ([string]$_.url) -like 'chrome-extension://*/popup.html*' }) | Select-Object -First 1
+        if ($t) { break }
+    }
+    $out = $null
+    if ($t) { try { $out = Invoke-CdpEval $t.webSocketDebuggerUrl $expr } catch { $out = $null } }
+    if ($opened -and $opened.id) { try { $null = Invoke-RestMethod -Uri ("http://127.0.0.1:$Port/json/close/" + $opened.id) -TimeoutSec 5 } catch { } }
+    return $out
+}
+
+function Inject-Rule([string]$expr) {
+    $said = ''
+    try { $said = Ext-Page-Eval $expr } catch { $said = '' }
+    if (-not $said) { try { $said = Worker-Eval-Async $expr } catch { $said = 'unreadable' } }
+    return $said
+}
+
 function Drop-CdpSocket([string]$wsUrl) {
     $ws = $null
     if ($script:CdpSockets.ContainsKey($wsUrl)) { $ws = $script:CdpSockets[$wsUrl] }
@@ -828,7 +857,7 @@ function Test-SlowBody([string]$PanelWs) {
 })()
 "@
     $said = ''
-    try { $said = Worker-Eval-Async $inject } catch { $said = 'unreadable' }
+    try { $said = Inject-Rule $inject } catch { $said = 'unreadable' }
     Say ("PROOF cancel inject={0} url=http://127.0.0.1:{1}/slow.bin" -f $said, $port)
     $press = ''
     try { $press = Invoke-CdpEval $PanelWs "(() => { const b = [...document.querySelectorAll('.ds-row .ds-go')].filter(x => !x.disabled).pop(); if (!b) return 'no-button'; b.click(); return 'pressed'; })()" } catch { }
@@ -904,7 +933,7 @@ function Test-GuardCatchesPage([string]$PanelWs) {
 })()
 "@
     $said = ''
-    try { $said = Worker-Eval-Async $inject } catch { $said = 'unreadable' }
+    try { $said = Inject-Rule $inject } catch { $said = 'unreadable' }
     Say ("PROOF guard inject={0} url=http://127.0.0.1:{1}/liar.mp4" -f $said, $port)
     $press = ''
     try { $press = Invoke-CdpEval $PanelWs "(() => { const b = [...document.querySelectorAll('.ds-row .ds-go')].filter(x => !x.disabled).pop(); if (!b) return 'no-button'; b.click(); return 'pressed'; })()" } catch { }
@@ -962,7 +991,7 @@ function Test-CardTruth([string]$PanelWs) {
 })()
 "@
     $said = ''
-    try { $said = Worker-Eval-Async $inject } catch { $said = 'unreadable' }
+    try { $said = Inject-Rule $inject } catch { $said = 'unreadable' }
     Say ("PROOF nodl inject={0} url=http://127.0.0.1:{1}/hang" -f $said, $port)
     # A quality that has not been pressed yet, so the press is a real one and not a disabled button.
     $press = ''
@@ -1001,7 +1030,7 @@ function Test-PageIsNotADelivery([string]$PageWs, [string]$PageUrl) {
 "@
     $proofStart = Get-Date
     $said = ""
-    try { $said = Worker-Eval-Async $inject } catch { $said = "unreadable: " + (($_.Exception.Message) -replace '[\r\n]+', ' ') }
+    try { $said = Inject-Rule $inject } catch { $said = "unreadable: " + (($_.Exception.Message) -replace '[\r\n]+', ' ') }
     Say ("PROOF pageproof inject={0}" -f $said)
     if ($said -ne 'injected') { return }
     # The socket this row was opened with is not always the socket that is still alive by the time the proof runs: the
