@@ -16,13 +16,79 @@
 
   const onDownloadPage = () => document.querySelectorAll("div.tab__inner[data-quality], div.download__box[data-quality]").length > 0;
 
-  function downloadHref() {
-    for (const a of document.querySelectorAll("a[href]")) {
-      const href = a.getAttribute("href") || "";
-      if (/\/download\/?$/.test(href)) return a.href;
+  // The site's own chain, which is the chain a download manager watching the browser actually sees:
+  //   film page -> a document navigation to /<film>/download/ -> a click on that quality's /l/<base64> server link
+  //   -> a 302 to the file host's page -> the file is asked for from that page.
+  // The extension used to skip all of it: it resolved the address in the worker and handed it over, so every request it
+  // made was a fetch from an extension and none of them was a document navigation. That is the difference that made a
+  // download manager ignore our press while it took the site's. So the panel now does what the button next to it does.
+  const PENDING = "downseed:pending";
+  const HOP = "downseed:hop";
+  const readMark = (k) => { try { return JSON.parse(sessionStorage.getItem(k) || "null"); } catch { return null; } };
+  const writeMark = (k, v) => { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch { } };
+  const dropMark = (k) => { try { sessionStorage.removeItem(k); } catch { } };
+  const fresh = (m, ms) => !!m && Date.now() - Number(m.at || 0) < ms;
+  const norm = (s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
+
+  // The quality's own box on the download page, and inside it the server the site marks as its direct one.
+  function qualityBox(label) {
+    const boxes = [...document.querySelectorAll("[data-quality]")];
+    const want = norm(label).replace("تحميل ", "");
+    let loose = null;
+    for (const b of boxes) {
+      const got = norm(b.getAttribute("data-quality"));
+      if (got && (got === want || want.includes(got) || got.includes(want))) return b;
+      if (!loose && got && want && (got.split(" ")[0] === want.split(" ")[0])) loose = b;
     }
-    return "";
+    return loose;
   }
+
+  function serverLink(box) {
+    if (!box) return null;
+    const links = [...box.querySelectorAll('a[href*="/l/"]')];
+    if (!links.length) return null;
+    const direct = links.find((a) => /المباشر/.test(a.textContent || ""));
+    return direct || links[0];
+  }
+
+  // A small line of our own on a page that has no panel, so a step that ends without a file still says what happened.
+  function note(text, url) {
+    try {
+      let el = document.getElementById("downseed-note");
+      if (!el) {
+        el = document.createElement("div");
+        el.id = "downseed-note";
+        el.dir = "rtl";
+        el.style.cssText = "position:fixed;z-index:2147483647;bottom:16px;left:16px;max-width:420px;background:#14161a;color:#f2f4f8;border:1px solid #2b2f36;border-radius:12px;padding:12px 14px;font:14px/1.5 system-ui,Segoe UI,Arial;box-shadow:0 8px 24px rgba(0,0,0,.35)";
+        document.body.appendChild(el);
+      }
+      el.textContent = text + (url ? " · " + url : "");
+    } catch { }
+  }
+
+  // On the download page, follow the press that brought us here: press the quality's own direct server link, once.
+  function followPending() {
+    const p = readMark(PENDING);
+    if (!p) return false;
+    if (!fresh(p, 180000)) { dropMark(PENDING); return false; }
+    if (!onDownloadPage()) return false;
+    dropMark(PENDING);
+    const box = qualityBox(p.q);
+    const link = serverLink(box);
+    if (!link) {
+      note("الجودة اللي اخترتها مش على صفحة التحميل. مفيش حاجة اتعملت.", location.href);
+      return true;
+    }
+    writeMark(HOP, { at: Date.now(), q: p.q });
+    note("رايحين سيرفر الموقع…", link.href);
+    link.click();
+    return true;
+  }
+
+  // The file host's page is the site's own step and we do not touch it. A marker cannot cross to another origin -
+  // sessionStorage belongs to the page that wrote it - and pressing an unknown page's buttons blindly is the one thing
+  // worse than stopping here: a one-use link pressed twice is how an extension gets itself treated as a bot. So the
+  // chain we take is the site's own, up to and including the document navigation to that page.
 
   function readQualities(root) {
     const panels = [...root.querySelectorAll("div.tab__inner[data-quality]")];
@@ -465,6 +531,9 @@
       // back to the route it has always used.
       let priming = false;
       const prime = async () => {
+        // Nothing to prime on the site's own chain: the press navigates to the download page, and no request of ours is
+        // made for a rule to help. Priming would arm a referer rule that the new chain must not carry.
+        if (downloadHref() || onDownloadPage()) return;
         if (priming || button.dataset.primed || button.dataset.open || button.disabled) return;
         if (typeof chrome === "undefined" || !chrome.runtime || !chrome.runtime.id) return;
         priming = true;
@@ -495,6 +564,29 @@
       button.addEventListener("pointerdown", prime);
       button.addEventListener("pointerenter", prime);
       button.addEventListener("click", async () => {
+        // The site's own chain first: go to the download page, and press the quality's server link from there. This is
+        // the path a download manager sees, so it is the path we take.
+        if (onDownloadPage()) {
+          const box = qualityBox(q.title);
+          const link = serverLink(box);
+          if (link) {
+            button.disabled = true;
+            setState(state, "رايحين سيرفر الموقع…");
+            writeMark(HOP, { at: Date.now(), q: q.title });
+            link.click();
+            return;
+          }
+          setState(state, "الجودة دي مش على صفحة التحميل. مفيش حاجة اتعملت.");
+          return;
+        }
+        const dl = downloadHref();
+        if (dl) {
+          button.disabled = true;
+          setState(state, "رايحين صفحة التحميل…");
+          writeMark(PENDING, { at: Date.now(), q: q.title });
+          location.href = dl;
+          return;
+        }
         // A quality whose servers are all somebody else's has nothing to resolve: the same press opens that server in
         // a tab, and the card says so before it happens.
         if (button.dataset.open) {
@@ -661,6 +753,9 @@
   }
 
   function boot() {
+    // A press that took us to the download page, or to a file host's page, is continued here - before anything of the
+    // panel is drawn, because on those pages the panel is not the point.
+    if (followPending()) return;
     // Nothing at all on a page that is not the site's: the mark appears only where the page carries the site's own
     // download block or a download page behind it. Every other site on the web gets an untouched document.
     //
