@@ -498,7 +498,7 @@ function Test-DownloadReferer() {
 # later the row reads the download's own state and bytes and the card, so the answer is a fact and not a theory.
 function Test-SlowBody([string]$PanelWs) {
     $awake = Wake-Worker
-    if (-not $awake) { Say 'PROOF worker awake=no (the rule cannot be injected; the press will take the real route)' }
+    Say ("PROOF worker awake={0}" -f $(if ($awake) { 'yes' } else { 'no - the rule cannot be injected and the press will take the real route' }))
     $port = 9453
     $job = Start-Job -ArgumentList $port -ScriptBlock {
         param($p)
@@ -581,7 +581,7 @@ function Test-SlowBody([string]$PanelWs) {
 
 function Test-GuardCatchesPage([string]$PanelWs) {
     $awake = Wake-Worker
-    if (-not $awake) { Say 'PROOF worker awake=no (the rule cannot be injected; the press will take the real route)' }
+    Say ("PROOF worker awake={0}" -f $(if ($awake) { 'yes' } else { 'no - the rule cannot be injected and the press will take the real route' }))
     $port = 9452
     $job = Start-Job -ArgumentList $port -ScriptBlock {
         param($p)
@@ -654,7 +654,7 @@ function Test-GuardCatchesPage([string]$PanelWs) {
 
 function Test-CardTruth([string]$PanelWs) {
     $awake = Wake-Worker
-    if (-not $awake) { Say 'PROOF worker awake=no (the rule cannot be injected; the press will take the real route)' }
+    Say ("PROOF worker awake={0}" -f $(if ($awake) { 'yes' } else { 'no - the rule cannot be injected and the press will take the real route' }))
     # A hand-over that produces nothing at all is the one path no row has ever taken: every press in every row ends in
     # a download, so the branch that decides what to say when none arrives has never been exercised. This makes one on
     # purpose, through the press a person actually makes: the file host is pointed at a socket that accepts the
