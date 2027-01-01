@@ -186,21 +186,19 @@ function Say-Diag([string]$label) {
     try { $d = Worker-Eval "chrome.storage.session.get(null).then(o => JSON.stringify(Object.keys(o).filter(k => k.indexOf('diag:') === 0 || k.indexOf('diagfail:') === 0).sort().map(k => [k, o[k]])))" } catch { $d = "unreadable: " + (($_.Exception.Message) -replace '[\r\n]+', ' ') }
     Say ("PROOF diag {0} {1}" -f $label, $d)
 }
-# Does a download the browser makes carry a header a rule sets for it? The worker's own fetch carries it - that is how
-# the probe that resolves an address answers 206 - and the download of that same address then comes back 403 from a
-# host that only wants a referer. This asks a service that answers with the headers the request actually received, so
-# the answer is in the saved file and not in a guess, and it asks twice in the same breath: once through the worker's
-# own fetch as a control, once through chrome.downloads.download. It also records whether the rule was still there
-# before each request and after the download settled, because a rule that a worker restart removed would look exactly
-# like a header the download cannot carry. It runs once per row, before the site is touched. Nothing of it is in the
-# shipped extension.
-function Test-DownloadReferer() {
-    $rid = 999001
+# One download through the same call the product makes, with a rule setting the referer for exactly that address. It
+# reports the address asked for, the address the browser ended on, the state, the bytes, and whether the rule was there
+# before and after - because a redirect lands the final request outside an exact-match filter, and that alone would
+# explain a bare request with the rule provably present at every checkpoint.
+function Invoke-DownloadProbe([string]$Address, [int]$Rid, [string]$FileName, [string]$Label) {
+    $addrJson = (ConvertTo-Json -Compress -InputObject $Address)
+    $nameJson = (ConvertTo-Json -Compress -InputObject $FileName)
     $expr = @"
 (async () => {
-  const rid = $rid;
-  const url = 'https://httpbin.org/headers';
-  const out = { ruleId: rid, steps: [] };
+  const rid = $Rid;
+  const url = $addrJson;
+  const name = $nameJson;
+  const out = { ruleId: rid, asked: url, steps: [] };
   const live = async () => { try { const rs = await chrome.declarativeNetRequest.getSessionRules(); return rs.filter((r) => r.id === rid).length; } catch (e) { return -1; } };
   try {
     await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [rid], addRules: [{ id: rid, priority: 1,
@@ -208,48 +206,96 @@ function Test-DownloadReferer() {
       condition: { urlFilter: '|' + url + '|', resourceTypes: ['main_frame', 'sub_frame', 'xmlhttprequest', 'other', 'media'] } }] });
     out.steps.push('rule-added');
   } catch (e) { out.steps.push('rule-failed: ' + String((e && e.message) || e)); return JSON.stringify(out); }
-  out.ruleBeforeFetch = await live();
-  let control = '';
-  try { control = await (await fetch(url, { cache: 'no-store' })).text(); out.steps.push('fetch-done'); }
-  catch (e) { control = ''; out.steps.push('fetch-failed: ' + String((e && e.message) || e)); }
-  const cm = /"Referer"\s*:\s*"([^"]*)"/.exec(control);
-  out.fetchReferer = cm ? cm[1] : (control ? 'absent' : 'no-answer');
-  out.ruleBeforeDownload = await live();
+  out.ruleBefore = await live();
   let dl;
-  try { dl = await chrome.downloads.download({ url: url, filename: 'ds-header-probe.json', conflictAction: 'overwrite' }); }
+  try { dl = await chrome.downloads.download({ url: url, filename: name, conflictAction: 'overwrite' }); }
   catch (e) { out.steps.push('download-failed: ' + String((e && e.message) || e)); return JSON.stringify(out); }
+  out.id = dl;
   let item = null;
-  for (let i = 0; i < 40; i++) {
-    await new Promise((r) => setTimeout(r, 500));
+  for (let i = 0; i < 60; i++) {
+    await new Promise((r) => setTimeout(r, 300));
     const got = await chrome.downloads.search({ id: dl });
     item = got && got[0];
-    if (item && (item.state === 'complete' || item.state === 'interrupted')) break;
+    if (!item) break;
+    if (item.state === 'complete' || item.state === 'interrupted') break;
+    if (item.bytesReceived > 0) break;
   }
-  out.ruleAfterDownload = await live();
-  out.download = { id: dl, state: item && item.state, error: item && item.error, file: item && item.filename, bytes: item && item.bytesReceived };
+  out.ruleAfter = await live();
+  out.state = item && item.state;
+  out.error = item && item.error;
+  out.bytes = item && item.bytesReceived;
+  out.finalUrl = item && item.finalUrl;
+  out.askedUrl = item && item.url;
+  out.file = item && item.filename;
+  out.redirected = !!(item && item.finalUrl && item.url && item.finalUrl !== item.url);
+  try { if (item && item.state === 'in_progress') await chrome.downloads.cancel(dl); } catch (e) { }
   try { await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [rid] }); } catch (e) { }
   return JSON.stringify(out);
 })()
 "@
     $raw = ""
     try { $raw = Worker-Eval $expr } catch { $raw = "" }
-    if (-not $raw) { Say "PROOF header-probe unreadable"; return }
-    Say ("PROOF header-probe {0}" -f $raw)
+    if (-not $raw) { Say ("PROOF dlprobe {0} unreadable" -f $Label); return $null }
+    Say ("PROOF dlprobe {0} {1}" -f $Label, $raw)
     $info = $null
     try { $info = $raw | ConvertFrom-Json } catch { $info = $null }
-    Say ("PROOF header-probe-fetch-referer {0}" -f $(if ($info) { $info.fetchReferer } else { 'unknown' }))
-    if ($info -and $info.download -and $info.download.state -eq 'complete' -and $info.download.file -and (Test-Path -LiteralPath $info.download.file)) {
+    if ($info) {
+        Say ("PROOF dlprobe-result {0} state={1} bytes={2} error={3} redirected={4} rule-before={5} rule-after={6}" -f $Label, $info.state, $info.bytes, $info.error, $(if ($info.redirected) { 'yes' } else { 'no' }), $info.ruleBefore, $info.ruleAfter)
+        Say ("PROOF dlprobe-address {0} asked={1} final={2}" -f $Label, $info.askedUrl, $info.finalUrl)
+    }
+    if ($info -and $info.id) { try { $null = Worker-Eval ("chrome.downloads.erase({ id: " + [int]$info.id + " }).then(() => 'erased')") } catch { } }
+    return $info
+}
+
+# Does a download the browser makes carry a header a rule sets for it? The worker's own fetch carries it - that is how
+# the probe that resolves an address answers 206 - and the download of that same address is what the file host refuses.
+# This asks a service that answers with the headers the request actually received, so the answer is in the saved file
+# and not in a guess, and it asks twice in the same breath: once through the worker's own fetch as a control, once
+# through chrome.downloads.download. It runs once per row, before the site is touched. Nothing of it is shipped.
+function Test-DownloadReferer() {
+    $rid = 999001
+    $url = 'https://httpbin.org/headers'
+    $expr = @"
+(async () => {
+  const rid = $rid;
+  const url = '$url';
+  const out = {};
+  const live = async () => { try { const rs = await chrome.declarativeNetRequest.getSessionRules(); return rs.filter((r) => r.id === rid).length; } catch (e) { return -1; } };
+  try {
+    await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [rid], addRules: [{ id: rid, priority: 1,
+      action: { type: 'modifyHeaders', requestHeaders: [{ header: 'referer', operation: 'set', value: 'https://myseed.sbs/' }] },
+      condition: { urlFilter: '|' + url + '|', resourceTypes: ['main_frame', 'sub_frame', 'xmlhttprequest', 'other', 'media'] } }] });
+  } catch (e) { out.error = String((e && e.message) || e); return JSON.stringify(out); }
+  out.ruleBeforeFetch = await live();
+  let control = '';
+  try { control = await (await fetch(url, { cache: 'no-store' })).text(); } catch (e) { out.fetchError = String((e && e.message) || e); }
+  const cm = /"Referer"\s*:\s*"([^"]*)"/.exec(control);
+  out.fetchReferer = cm ? cm[1] : (control ? 'absent' : 'no-answer');
+  out.ruleAfterFetch = await live();
+  try { await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [rid] }); } catch (e) { }
+  return JSON.stringify(out);
+})()
+"@
+    $raw = ""
+    try { $raw = Worker-Eval $expr } catch { $raw = "" }
+    if (-not $raw) { Say "PROOF header-probe unreadable" } else {
+        Say ("PROOF header-probe {0}" -f $raw)
+        $info = $null
+        try { $info = $raw | ConvertFrom-Json } catch { $info = $null }
+        Say ("PROOF header-probe-fetch-referer {0}" -f $(if ($info) { $info.fetchReferer } else { 'unknown' }))
+    }
+    $dl = Invoke-DownloadProbe -Address $url -Rid $rid -FileName 'ds-header-probe.json' -Label 'httpbin'
+    if ($dl -and $dl.file -and (Test-Path -LiteralPath $dl.file)) {
         $body = ""
-        try { $body = (Get-Content -Raw -LiteralPath $info.download.file) -replace '[\r\n]+', ' ' } catch { $body = "unreadable: " + $_.Exception.Message }
+        try { $body = (Get-Content -Raw -LiteralPath $dl.file) -replace '[\r\n]+', ' ' } catch { $body = "unreadable: " + $_.Exception.Message }
         Say ("PROOF header-probe-body {0}" -f $body)
         $m = [regex]::Match($body, '"Referer"\s*:\s*"([^"]*)"')
         $said = if ($m.Success) { $m.Groups[1].Value } else { 'absent' }
         Say ("PROOF header-probe-download-referer {0}" -f $said)
-        try { Remove-Item -LiteralPath $info.download.file -Force } catch { }
+        try { Remove-Item -LiteralPath $dl.file -Force } catch { }
     } else {
-        Say ("PROOF header-probe-download-referer unknown state={0} error={1}" -f $(if ($info -and $info.download) { $info.download.state } else { 'none' }), $(if ($info -and $info.download) { $info.download.error } else { '' }))
+        Say "PROOF header-probe-download-referer unknown"
     }
-    if ($info -and $info.download -and $info.download.id) { try { $null = Worker-Eval ("chrome.downloads.erase({ id: " + [int]$info.download.id + " }).then(() => 'erased')") } catch { } }
 }
 
 function Get-PageUrl([string]$wsUrl) {
@@ -605,6 +651,9 @@ try {
         Say ("PROOF site resolved host={0} name={1}" -f ([Uri]$url).Host, [IO.Path]::GetFileName($first.filename))
         Say ("PROOF download file={0} state={1} bytes={2} total={3} url={4}" -f [IO.Path]::GetFileName($first.filename), $first.state, $bytesA, $first.totalBytes, $url)
         Say-Diag 'site'
+        # The same route on an address we know refuses without a referer and serves with one: the film's own. If this
+        # one gets bytes, the download route does carry the header and the httpbin answer was about something else.
+        if ($url) { $null = Invoke-DownloadProbe -Address $url -Rid 999002 -FileName 'ds-film-probe.bin' -Label 'film' }
         Start-Sleep -Seconds 2
         Save-Page $ws 'site-download'
         # What the card says once the browser has answered: a refusal that never reaches the card is a spinner, and a
