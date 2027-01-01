@@ -1653,11 +1653,17 @@ try {
             Start-Sleep -Seconds 3
             $u = ''
             try { $u = Invoke-CdpEval $ws "location.href" } catch { $u = '' }
-            Say ("PROOF chain landed={0}" -f $u)
+            # Which tab every line below is read from. Two tabs are involved in this row - the one the harness drives and
+            # the copy opened for the echo test - and a row that does not name the tab invites reading one as the other.
+            $tabId = ($ws -split '/')[-1]
+            Say ("PROOF chain landed={0} tab={1}" -f $u, $tabId)
             # What the extension itself did on that page, read from the page - not inferred from where the tab ended.
-            Say ("PROOF chain action={0}" -f (Invoke-CdpEval $ws "(() => { try { return document.documentElement.dataset.downseed || 'none'; } catch (e) { return 'unreadable'; } })()"))
-            Say ("PROOF chain pending={0}" -f (Invoke-CdpEval $ws "(() => { try { return sessionStorage.getItem('downseed:pending') || 'none'; } catch (e) { return 'unreadable'; } })()"))
-            Say ("PROOF chain server-links={0}" -f (Invoke-CdpEval $ws "(() => { try { return String(document.querySelectorAll('a[href*=\"/l/\"]').length); } catch (e) { return '0'; } })()"))
+            Say ("PROOF chain action={0} tab={1}" -f (Invoke-CdpEval $ws "(() => { try { return document.documentElement.dataset.downseed || 'none'; } catch (e) { return 'unreadable'; } })()"), $tabId)
+            Say ("PROOF chain pending={0} tab={1}" -f (Invoke-CdpEval $ws "(() => { try { return sessionStorage.getItem('downseed:pending') || 'none'; } catch (e) { return 'unreadable'; } })()"), $tabId)
+            # No backslash before the quote: PowerShell does not treat \" as an escape inside a double-quoted string,
+            # it passes the backslash through, the selector becomes invalid, the evaluate throws and the line reads
+            # empty - which is indistinguishable from "the page has no links".
+            Say ("PROOF chain server-links={0} tab={1}" -f (Invoke-CdpEval $ws "(() => { try { return String(document.querySelectorAll('a[href*=l/]').length); } catch (e) { return 'error:' + e.message; } })()"), $tabId)
             $html = ''
             try { $html = Invoke-CdpEval $ws "(() => { try { return document.documentElement.outerHTML.slice(0, 20000); } catch (e) { return ''; } })()" } catch { $html = '' }
             if ($html) {
@@ -1666,13 +1672,16 @@ try {
             } else { Say 'PROOF host-html none' }
             # The shape of the page we landed on, for whoever writes the next press: every pressable thing with the
             # selector that reaches it, its own text, and where it goes - plus anything that counts down. Read only.
+            # The shape of the page's download section, and only that: the page's first twenty kilobytes are header
+            # and menus, and a shape read from those is not the shape of anything we press. The section is found by its
+            # own words, and if it is not there the row says so instead of printing a menu.
             $shapeJs = @'
 (() => {
-  const out = [];
+  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
   const path = (e) => {
     const bits = [];
     let n = e;
-    for (let d = 0; n && n.nodeType === 1 && d < 4; d++) {
+    for (let d = 0; n && n.nodeType === 1 && d < 5; d++) {
       let s = n.tagName.toLowerCase();
       if (n.id) s += '#' + n.id;
       else if (n.className && typeof n.className === 'string') {
@@ -1684,26 +1693,29 @@ try {
     }
     return bits.join(' > ');
   };
-  const here = location.host;
-  for (const e of document.querySelectorAll('a[href], button, [onclick], [role=button]')) {
-    const t = (e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40);
-    const href = e.getAttribute('href') || '';
-    const r = e.getBoundingClientRect();
-    if (r.width < 6 || r.height < 6) continue;
-    let host = '';
-    try { host = href ? new URL(href, location.href).host : ''; } catch (e2) { host = ''; }
-    out.push('PRESS | ' + path(e) + ' | ' + t + ' | href=' + href.slice(0, 90) + ' | host=' + (host || here) + ' | external=' + (host && host !== here ? 'yes' : 'no'));
-    if (out.length > 40) break;
-  }
-  const counting = [];
+  let head = null;
   for (const e of document.querySelectorAll('body *')) {
     if (e.children.length) continue;
-    const t = (e.textContent || '').trim();
-    if (!/^\d{1,3}$/.test(t) && !/\d{1,3}\s*(s|sec|ثانية|ثواني)/i.test(t)) continue;
-    counting.push(path(e) + ' | ' + t.slice(0, 20));
-    if (counting.length > 8) break;
+    if (norm(e.textContent).includes('سيرفرات التحميل')) { head = e; break; }
   }
-  return out.concat(counting.map((c) => 'COUNT | ' + c)).join(' ;; ');
+  if (!head) {
+    for (const e of document.querySelectorAll('body *')) {
+      if (norm(e.textContent).includes('سيرفرات التحميل')) { head = e; break; }
+    }
+  }
+  if (!head) return 'section=not-found';
+  const root = head.parentElement || head;
+  const out = ['section=' + path(root)];
+  const here = location.host;
+  for (const e of root.querySelectorAll('a[href], button, [onclick]')) {
+    const href = e.getAttribute('href') || '';
+    let host = '';
+    try { host = href ? new URL(href, location.href).host : ''; } catch (e2) { host = ''; }
+    out.push('PRESS | ' + path(e) + ' | ' + norm(e.textContent).slice(0, 40) + ' | href=' + href.slice(0, 90) + ' | external=' + (host && host !== here ? 'yes' : 'no'));
+  }
+  for (const e of root.querySelectorAll('body *')) { if (e.children.length) continue; const t = norm(e.textContent); if (/^\d{1,3}$/.test(t) || /\d{1,3}\s*(s|sec|ثانية|ثواني)/i.test(t)) out.push('COUNT | ' + path(e) + ' | ' + t.slice(0, 20)); }
+  out.push('children=' + root.querySelectorAll('*').length);
+  return out.join(' ;; ');
 })()
 '@
             $shapes = ''
