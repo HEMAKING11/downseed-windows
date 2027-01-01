@@ -16,6 +16,18 @@
 
   const onDownloadPage = () => document.querySelectorAll("div.tab__inner[data-quality], div.download__box[data-quality]").length > 0;
 
+  // The page's own way to the qualities. Defined here, once, above every use: it was called from five places and
+  // defined in none after a patch moved this block, and the content script died on the first call - which is why the
+  // mark stopped appearing on every page and four builds shipped with it. The build now refuses a file that calls a
+  // name it never defines.
+  function downloadHref() {
+    for (const a of document.querySelectorAll("a[href]")) {
+      const href = a.getAttribute("href") || "";
+      if (/\/download\/?$/.test(href) || /\/download\//.test(href)) return a.href;
+    }
+    return "";
+  }
+
   // The site's own chain, which is the chain a download manager watching the browser actually sees:
   //   film page -> a document navigation to /<film>/download/ -> a click on that quality's /l/<base64> server link
   //   -> a 302 to the file host's page -> the file is asked for from that page.

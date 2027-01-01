@@ -43,6 +43,19 @@ foreach ($n in ($named | Where-Object { $_ } | Sort-Object -Unique)) {
 }
 if ($missing.Count -gt 0) { throw ("the manifest and its pages name files that are not in extension/: " + ($missing -join ', ')) }
 
+# --- no file may call a name it never defines ------------------------------------------------------------------------
+# A missing definition is invisible until the browser runs it, and then the only symptom is that nothing appears: the mark
+# never shows, the panel never opens, and every proof after that measures nothing. It cost four builds once. The check is
+# a small node script in this folder; if node is missing the build stops instead of skipping the check.
+$checker = Join-Path $root 'check-symbols.mjs'
+if (Test-Path $checker) {
+    $node = Get-Command node -ErrorAction SilentlyContinue
+    if (-not $node) { throw 'node is not on PATH, so the symbol check cannot run and the zip is not built' }
+    & $node.Source $checker (Join-Path $src 'content.js') (Join-Path $src 'background.js')
+    if ($LASTEXITCODE -ne 0) { throw 'the symbol check failed: a called name is not defined in its file. The zip is not built.' }
+    Write-Host 'symbol check: ok'
+}
+
 # --- the runtime files ----------------------------------------------------------------------------------------------
 $files = Get-ChildItem -Path $src -Recurse -File | Where-Object {
     $rel = $_.FullName.Substring($src.Length + 1).Replace('\', '/')
