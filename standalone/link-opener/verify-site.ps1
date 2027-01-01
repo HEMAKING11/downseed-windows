@@ -891,9 +891,19 @@ function Get-Worker() {
     return $null
 }
 
+function Get-OurWorker() {
+    $want = $script:WorkerName
+    if (-not $want) { return (Get-Worker) }
+    $cands = @(Get-Targets | Where-Object { $_.type -eq 'service_worker' -and $_.url -like 'chrome-extension://*/background.js*' })
+    foreach ($c in $cands) {
+        try { if ((Invoke-CdpEval $c.webSocketDebuggerUrl 'chrome.runtime.getManifest().name') -eq $want) { return $c } } catch { }
+    }
+    return $null
+}
+
 function Worker-Eval([string]$expr) {
     for ($i = 0; $i -lt 4; $i++) {
-        $w = Get-Worker
+        $w = Get-OurWorker
         if (-not $w) { Start-Sleep -Milliseconds 500; continue }
         try { return (Invoke-CdpEval $w.webSocketDebuggerUrl $expr) } catch { Start-Sleep -Milliseconds 500 }
     }
@@ -905,7 +915,7 @@ function Worker-Eval([string]$expr) {
 # nothing. Opening one of the extension's own pages starts it again, and the browser can open that page without the
 # worker's help: the debugging endpoint takes a URL.
 function Wake-Worker() {
-    if (Get-Worker) { return $true }
+    if (Get-OurWorker) { return $true }
     $opened = $null
     if ($script:extId) {
         try {
@@ -913,12 +923,12 @@ function Wake-Worker() {
         } catch { $opened = $null }
     }
     for ($i = 0; $i -lt 24; $i++) {
-        if (Get-Worker) { break }
+        if (Get-OurWorker) { break }
         Start-Sleep -Milliseconds 500
     }
     # The tab that woke it is closed again, so the row's tab counts stay honest.
     if ($opened -and $opened.id) { try { $null = Invoke-RestMethod -Uri ("http://127.0.0.1:$Port/json/close/" + $opened.id) -TimeoutSec 5 } catch { } }
-    return [bool](Get-Worker)
+    return [bool](Get-OurWorker)
 }
 
 function Save-NoPanel([string]$ws, [string]$label) {
