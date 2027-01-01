@@ -543,7 +543,7 @@ function handOverByNavigation(id, url, note) {
         finish(id, "refused", "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت", "page", 200);
         return;
       }
-      if (Date.now() - started > 25000) {
+      if (Date.now() - started > 180000) {
         // No download the browser will admit to and no page. That is not a delivery, and the clock is not a witness:
         // the card says what was actually seen. The tab is left open on purpose - it is the only place the server's
         // own answer can be read - so tabId is cleared first and finish() does not close it.
@@ -606,9 +606,12 @@ function finish(id, phase, message, reason, status, detail) {
     if (st.finalUrl) pendingByUrl.delete(st.finalUrl);
   }
   if (st.ruleId) settleRule(st.ruleId);
-  // A tab opened only to carry the address is closed whatever the outcome: a hand-off that is refused, or that waits
-  // out its budget, must not leave a blank tab in the strip for the person to close himself.
-  if (st.ephemeral && st.tabId) { chrome.tabs.remove(st.tabId).catch(() => {}); }
+  // A tab opened only to carry the address is closed whatever the outcome - EXCEPT when it is carrying a download the
+  // browser still has in progress. Closing that tab is the classic way to end up with a cancelled download at zero
+  // bytes, so the tab stays for as long as Chrome says the download is alive; the page-refusal path is the one
+  // exception, because there the download is being cancelled and deleted on purpose.
+  const carryingLiveDownload = !!st.downloadId && st.downloadState === "in_progress" && phase !== "refused";
+  if (st.ephemeral && st.tabId && !carryingLiveDownload) { chrome.tabs.remove(st.tabId).catch(() => {}); }
   if (phase === "refused" || phase === "failed") {
     chrome.action.setBadgeText({ text: "!" }).catch(() => {});
     chrome.action.setBadgeBackgroundColor({ color: "#C62828" }).catch(() => {});
@@ -702,11 +705,23 @@ chrome.downloads.onCreated.addListener(async (item) => {
     if (said) said({ ok: false, why: "page" });
     return;
   }
-  // A download the browser opened and the server never fed: no name, or a name and no bytes. Nothing was saved, so
-  // nothing is claimed; the card says the download did not start and he can press again.
+  // Zero bytes is not a failure. A slow server simply has not sent one yet, and the browser is still asking. The
+  // decision belongs to Chrome's own state, not to a clock: while it says in_progress the download is alive, the tab
+  // that carries it stays open, and nothing is cancelled or called failed. A twelve-second timer used to end this,
+  // which closed the tab and cancelled a download that was only slow - the same symptom as a dead server.
   if (!itemName || itemBytes <= 0) {
+    let live = null;
+    try { const got = await chrome.downloads.search({ id: item.id }); live = got && got[0]; } catch { live = null; }
+    if (live && live.state === "in_progress") {
+      state(id, { downloadId: item.id, phase: "downloading", downloadState: "in_progress" });
+      const keep = verdicts.get(id);
+      verdicts.delete(id);
+      if (keep) keep({ ok: true, id: item.id });
+      return;
+    }
+    // Not in progress any more and still nothing arrived: the browser itself ended it, so the card says so.
     finish(id, "failed", "التحميل مبدأش خالص. جرّب تاني.", "download", 0,
-      "name=" + (itemName || "none") + " bytes=" + itemBytes);
+      "name=" + (itemName || "none") + " bytes=" + itemBytes + " state=" + ((live && live.state) || "unknown"));
     const said = verdicts.get(id);
     verdicts.delete(id);
     if (said) said({ ok: false, why: "download" });
@@ -731,6 +746,7 @@ chrome.downloads.onChanged.addListener(async (delta) => {
   const st = handoffs.get(id);
   if (!st) return;
   if (delta.state) {
+    state(id, { downloadState: delta.state.current });
     if (delta.state.current === "complete") {
       // The bytes are in: judge again, on what was actually written rather than on what the headers promised.
       let done = null;

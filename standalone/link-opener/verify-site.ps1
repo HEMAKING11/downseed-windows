@@ -525,10 +525,12 @@ function Test-SlowBody([string]$PanelWs) {
                     $res.ContentLength64 = 4194304
                     $chunk = New-Object byte[] 65536
                     try {
-                        $res.OutputStream.Write($chunk, 0, 65536)
+                        # Headers out, then nothing for twenty seconds: the browser has a download it has not been fed,
+                        # which is the state a slow server puts a person in and the state the twelve-second timer used
+                        # to call a failure.
                         $res.OutputStream.Flush()
-                        Start-Sleep -Seconds 3
-                        for ($i = 0; $i -lt 63; $i++) { $res.OutputStream.Write($chunk, 0, 65536) }
+                        Start-Sleep -Seconds 20
+                        for ($i = 0; $i -lt 64; $i++) { $res.OutputStream.Write($chunk, 0, 65536) }
                     } catch { }
                 }
             } catch { }
@@ -553,7 +555,13 @@ function Test-SlowBody([string]$PanelWs) {
     $press = ''
     try { $press = Invoke-CdpEval $PanelWs "(() => { const b = [...document.querySelectorAll('.ds-row .ds-go')].filter(x => !x.disabled).pop(); if (!b) return 'no-button'; b.click(); return 'pressed'; })()" } catch { }
     Say ("PROOF cancel press={0}" -f $press)
-    Start-Sleep -Seconds 12
+    # Two looks: one while the server is still silent, one after it has sent the body. The first is the state that
+    # matters - a download that exists with zero bytes and is still in progress.
+    Start-Sleep -Seconds 8
+    $mid = ''
+    try { $mid = Worker-Eval "chrome.downloads.search({}).then(ds => JSON.stringify(ds.filter(x => String(x.filename || '').indexOf('slow.bin') >= 0).map(x => ({id: x.id, state: x.state, bytes: x.bytesReceived, total: x.totalBytes}))))" } catch { }
+    Say ("PROOF cancel t8={0}" -f $mid)
+    Start-Sleep -Seconds 22
     $snap = ''
     try { $snap = Worker-Eval "chrome.downloads.search({}).then(ds => JSON.stringify(ds.filter(x => String(x.filename || '').indexOf('slow.bin') >= 0).map(x => ({id: x.id, state: x.state, bytes: x.bytesReceived, total: x.totalBytes, err: (x.error || '')}))))" } catch { }
     Say ("PROOF cancel download={0}" -f $snap)
