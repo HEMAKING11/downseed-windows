@@ -186,6 +186,53 @@ function Say-Diag([string]$label) {
     try { $d = Worker-Eval "chrome.storage.session.get(null).then(o => JSON.stringify(Object.keys(o).filter(k => k.indexOf('diag:') === 0 || k.indexOf('diagfail:') === 0).sort().map(k => [k, o[k]])))" } catch { $d = "unreadable: " + (($_.Exception.Message) -replace '[\r\n]+', ' ') }
     Say ("PROOF diag {0} {1}" -f $label, $d)
 }
+# Does a download the browser makes carry a header a rule sets for it? The worker's own fetch carries it - that is how
+# the probe that resolves an address answers 206 - and the download of that same address then comes back 403 from a
+# host that only wants a referer. This asks a service that answers with the headers the request actually received, so
+# the answer is in the saved file and not in a guess. It runs once per row, before the site is touched, sets one rule
+# for one address, and puts everything back afterwards. Nothing of it is in the shipped extension.
+function Test-DownloadReferer() {
+    $rid = 999001
+    $expr = @"
+(async () => {
+  try {
+    await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [$rid], addRules: [{ id: $rid, priority: 1,
+      action: { type: 'modifyHeaders', requestHeaders: [{ header: 'referer', operation: 'set', value: 'https://myseed.sbs/' }] },
+      condition: { urlFilter: '|https://httpbin.org/headers|', resourceTypes: ['main_frame', 'sub_frame', 'xmlhttprequest', 'other', 'media'] } }] });
+  } catch (e) { return JSON.stringify({ ok: false, why: 'rule', detail: String((e && e.message) || e) }); }
+  let dl;
+  try { dl = await chrome.downloads.download({ url: 'https://httpbin.org/headers', filename: 'ds-header-probe.json', conflictAction: 'overwrite' }); }
+  catch (e) { return JSON.stringify({ ok: false, why: 'download', detail: String((e && e.message) || e) }); }
+  let item = null;
+  for (let i = 0; i < 40; i++) {
+    await new Promise((r) => setTimeout(r, 500));
+    const got = await chrome.downloads.search({ id: dl });
+    item = got && got[0];
+    if (item && (item.state === 'complete' || item.state === 'interrupted')) break;
+  }
+  try { await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [$rid] }); } catch (e) { }
+  return JSON.stringify({ ok: !!(item && item.state === 'complete'), id: dl, state: item && item.state, error: item && item.error, file: item && item.filename, bytes: item && item.bytesReceived });
+})()
+"@
+    $raw = ""
+    try { $raw = Worker-Eval $expr } catch { $raw = "" }
+    if (-not $raw) { Say "PROOF header-probe unreadable"; Say "PROOF header-probe-referer unknown"; return }
+    Say ("PROOF header-probe {0}" -f $raw)
+    $info = $null
+    try { $info = $raw | ConvertFrom-Json } catch { $info = $null }
+    if ($info -and $info.ok -and $info.file -and (Test-Path -LiteralPath $info.file)) {
+        $body = ""
+        try { $body = (Get-Content -Raw -LiteralPath $info.file) -replace '[\r\n]+', ' ' } catch { $body = "unreadable: " + $_.Exception.Message }
+        Say ("PROOF header-probe-body {0}" -f $body)
+        $said = if ($body -match '(?i)referer') { 'yes' } else { 'no' }
+        Say ("PROOF header-probe-referer {0}" -f $said)
+        try { Remove-Item -LiteralPath $info.file -Force } catch { }
+    } else {
+        Say "PROOF header-probe-referer unknown"
+    }
+    if ($info -and $info.id) { try { $null = Worker-Eval ("chrome.downloads.erase({ id: " + [int]$info.id + " }).then(() => 'erased')") } catch { } }
+}
+
 function Get-PageUrl([string]$wsUrl) {
     $u = ""
     try { $u = [string](Invoke-CdpEval $wsUrl "location.href") } catch { $u = "" }
@@ -386,6 +433,10 @@ try {
         $null = Invoke-Cdp $bv.webSocketDebuggerUrl 'Browser.setDownloadBehavior' @{ behavior = 'allow'; downloadPath = $dl; eventsEnabled = $true }
         Say "PROOF downloads set=$dl by=browser"
     } catch { Say "PROOF downloads set=failed $($_.Exception.Message)" }
+
+    # --- can a download carry the referer at all ---------------------------------------------------------------
+    # Asked before the site is touched, and answered by a file rather than by an opinion: see Test-DownloadReferer.
+    Test-DownloadReferer
 
     # --- the site, as a person reaches it -------------------------------------------------------------------------
     $tab = $null
