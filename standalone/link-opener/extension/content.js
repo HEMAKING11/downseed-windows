@@ -763,19 +763,6 @@
   function boot() {
     // A press that took us to the download page, or to a file host's page, is continued here - before anything of the
     // panel is drawn, because on those pages the panel is not the point.
-    if (followPending()) return;
-    // The file host's page: we do not press anything here, but the marker crossed origins so the card can say we arrived
-    // and where, instead of the page being a silent dead end.
-    try {
-      if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
-        chrome.storage.local.get("downseed:hop").then((got) => {
-          const h = got && got["downseed:hop"];
-          if (!fresh(h, 180000)) { if (h) chrome.storage.local.remove("downseed:hop"); return; }
-          chrome.storage.local.remove("downseed:hop");
-          if (!onDownloadPage()) note("وصلنا لصفحة سيرفر الملف. الضغطة عليها ليك - إحنا مش بنضغط في صفحة مش بتاعتنا.", location.href);
-        }).catch(() => { });
-      }
-    } catch { }
     // Nothing at all on a page that is not the site's: the mark appears only where the page carries the site's own
     // download block or a download page behind it. Every other site on the web gets an untouched document.
     //
@@ -783,11 +770,26 @@
     // machine makes that window longer - so the page is looked at again for as long as a person would wait, instead of
     // once at load and never again. That is the difference between a card that is sometimes missing and one that is not.
     const ready = () => onDownloadPage() || downloadHref();
-    if (ready()) { mount(); return; }
+    // The mark comes first and always, exactly as before: a press that continues a chain is a second job, and it runs
+    // only after the panel is up. Nothing about the chain may decide whether the mark appears.
+    const after = () => {
+      try { if (followPending()) return; } catch { }
+      try {
+        if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
+          chrome.storage.local.get("downseed:hop").then((got) => {
+            const h = got && got["downseed:hop"];
+            if (!fresh(h, 180000)) { if (h) chrome.storage.local.remove("downseed:hop"); return; }
+            chrome.storage.local.remove("downseed:hop");
+            if (!onDownloadPage()) note("وصلنا لصفحة سيرفر الملف. الضغطة عليها ليك - إحنا مش بنضغط في صفحة مش بتاعتنا.", location.href);
+          }).catch(() => { });
+        }
+      } catch { }
+    };
+    if (ready()) { mount(); after(); return; }
     let tries = 0;
     const timer = setInterval(() => {
       tries += 1;
-      if (ready()) { clearInterval(timer); mount(); }
+      if (ready()) { clearInterval(timer); mount(); after(); }
       else if (tries > 90) clearInterval(timer);
     }, 500);
   }
