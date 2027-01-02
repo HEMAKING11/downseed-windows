@@ -2179,6 +2179,30 @@ try {
             break
         }
         Start-Sleep -Seconds 3
+        # What the extension itself did on the page our press landed on, read from the page. The film path has had this
+        # line since its chain landed; the series path went without it, so "the panel came back empty" could not be
+        # told apart from "the content script never ran on this page" - a product defect and a harness gap look the same.
+        $script:seriesEpisodeUrl = $epUrl
+        $sTabId = ($sws -split '/')[-1]
+        $sActionJs = @'
+(() => { try { return document.documentElement.dataset.downseed || 'none'; } catch (e) { return 'unreadable'; } })()
+'@
+        $sPendingJs = @'
+(() => { try { return sessionStorage.getItem('downseed:pending') || 'none'; } catch (e) { return 'unreadable'; } })()
+'@
+        $sKeysJs = @'
+(() => { try { return Object.keys(sessionStorage).join(',') || 'empty'; } catch (e) { return 'unreadable'; } })()
+'@
+        $sLinksJs = @'
+(() => { try { return String(document.querySelectorAll('a[href*="/l/"]').length); } catch (e) { return 'error:' + e.message; } })()
+'@
+        Say ("PROOF series where={0} tab={1}" -f (Get-PageUrl $sws), $sTabId)
+        $sAction = Invoke-CdpEval $sws $sActionJs
+        Say ("PROOF series action={0} tab={1}" -f $sAction, $sTabId)
+        Say ("PROOF series pending={0} tab={1}" -f (Invoke-CdpEval $sws $sPendingJs), $sTabId)
+        Say ("PROOF series keys-after={0} tab={1}" -f (Invoke-CdpEval $sws $sKeysJs), $sTabId)
+        Say ("PROOF series server-links={0} tab={1}" -f (Invoke-CdpEval $sws $sLinksJs), $sTabId)
+        if ("$sAction" -like 'pressed:*') { $script:seriesActionOk = $true }
         $sCard = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
         $sTab = Get-PageUrl $sws
         $sRows = Invoke-CdpEval $sws "document.querySelectorAll('.ds-row').length"
@@ -2365,6 +2389,82 @@ try {
         # way somewhere else, so what matters is that it does not double-navigate or start a stray download.
         if (-not $OneDownload) { Say ("PROOF info two-at-once both-arrived={0} second-refused-page={1} grewA={2} grewB={3} both-named={4} second={5}" -f $(if ($script:twoOk) { 'yes' } else { 'no' }), $(if ($refusedPage) { 'yes' } else { 'no' }), $(if ($grewA) { 'yes' } else { 'no' }), $(if ($grewB) { 'yes' } else { 'no' }), $(if ($bothNamed) { 'yes' } else { 'no' }), $(if ($sdB) { 'present' } else { 'none' })) }
     }
+
+    # --- the same press on the same episode, recorded both ways ---------------------------------------------------
+    # The film path records the site's own press and ours, request by request, so the two can be compared. The series
+    # path asserted its press instead of recording it. This is the same measurement on the same episode page: two fresh
+    # tabs, one press each - the site's own 480p button, then our row for 480p - and every request written down.
+    Phase 'series-trace' {
+        $stUrl = $script:seriesEpisodeUrl
+        if (-not $stUrl) { Say 'PROOF series-trace skipped=no-episode-url' }
+        else {
+            $siteBoxJs = @'
+(() => { const want = '480p';
+  const boxes = [...document.querySelectorAll('[data-quality]')];
+  const b = boxes.find(x => (x.getAttribute('data-quality') || '').includes(want) || (((x.querySelector('.as-download-quality-head h3') || {}).textContent) || '').includes(want));
+  if (!b) return '';
+  const a = b.querySelector('a') || b;
+  const r = a.getBoundingClientRect();
+  if (!r.width || !r.height) return '';
+  return JSON.stringify({ sel: '[data-quality] 480p', x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) });
+})()
+'@
+            $ourBoxJs = @'
+(() => { const want = '480p';
+  const rows = [...document.querySelectorAll('.ds-row:not(.ds-ep-row)')];
+  const r = rows.find(x => (((x.querySelector('.ds-q b') || {}).textContent) || '').includes(want)) || rows[rows.length - 1];
+  if (!r) return '';
+  const b = r.querySelector('.ds-go');
+  if (!b) return '';
+  const q = b.getBoundingClientRect();
+  if (!q.width || !q.height) return '';
+  return JSON.stringify({ sel: '.ds-row 480p .ds-go', x: Math.round(q.left + q.width / 2), y: Math.round(q.top + q.height / 2) });
+})()
+'@
+            $stNewTab = {
+                param($url)
+                $t = $null
+                try { $t = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/new?about:blank" -Method Put -TimeoutSec 8 } catch { }
+                $w = $null
+                if ($t -and $t.webSocketDebuggerUrl) { $w = $t.webSocketDebuggerUrl }
+                elseif ($t -and $t.id) { $w = "ws://127.0.0.1:$Port/devtools/page/$($t.id)" }
+                if (-not $w) { return $null }
+                $null = Invoke-Cdp $w 'Page.navigate' @{ url = $url }
+                $null = Wait-Page $w "document.querySelectorAll('.ds-mark').length" 60
+                return $w
+            }
+            $siteWs = & $stNewTab $stUrl
+            if (-not $siteWs) { Say 'PROOF series-trace site-tab=none' }
+            else {
+                $bj = ''
+                try { $bj = Invoke-CdpEval $siteWs $siteBoxJs } catch { $bj = '' }
+                if (-not $bj) { Say 'PROOF series-trace site-button=none' }
+                else {
+                    $bb = $bj | ConvertFrom-Json
+                    Say ("PROOF series-trace site-button sel={0} x={1} y={2} tab={3}" -f $bb.sel, [int]$bb.x, [int]$bb.y, ($siteWs -split '/')[-1])
+                    Start-Sleep -Milliseconds 500
+                    $script:seriesSiteTrace = Trace-Press $siteWs 25 'series-site' ([double]$bb.x) ([double]$bb.y) ''
+                }
+            }
+            $ourWs = & $stNewTab $stUrl
+            if (-not $ourWs) { Say 'PROOF series-trace our-tab=none' }
+            else {
+                $null = Invoke-CdpEval $ourWs "(() => { const p = document.querySelector('.ds-panel'); if (p && !p.hidden) return 'already-open'; const m = document.querySelector('.ds-mark'); if (!m) return 'no-mark'; m.click(); return 'opened'; })()"
+                $null = Wait-Page $ourWs "document.querySelectorAll('.ds-row').length" 60
+                $bj2 = ''
+                try { $bj2 = Invoke-CdpEval $ourWs $ourBoxJs } catch { $bj2 = '' }
+                if (-not $bj2) { Say 'PROOF series-trace our-button=none' }
+                else {
+                    $bb2 = $bj2 | ConvertFrom-Json
+                    Say ("PROOF series-trace our-button sel={0} x={1} y={2} tab={3}" -f $bb2.sel, [int]$bb2.x, [int]$bb2.y, ($ourWs -split '/')[-1])
+                    Start-Sleep -Milliseconds 500
+                    $script:seriesOurTrace = Trace-Press $ourWs 25 'series-ours' ([double]$bb2.x) ([double]$bb2.y) ''
+                }
+            }
+            Compare-Traces $script:seriesSiteTrace $script:seriesOurTrace 'series-press'
+        }
+    }
+
 }
 catch {
     Say "PROOF: FAIL error=$($_.Exception.Message -replace '[\r\n]+', ' ')"
