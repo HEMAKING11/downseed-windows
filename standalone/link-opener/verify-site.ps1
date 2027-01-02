@@ -1915,8 +1915,19 @@ try {
         if (-not $fws) { Say 'PROOF chain film=no-tab' }
         else {
             $null = Invoke-Cdp $fws 'Page.navigate' @{ url = $pageUrl }
+            # The rows only exist once the panel is open, and the mark is what opens it. The first version of this
+            # phase waited for rows that nothing had asked for and read no-panel on a page that was perfectly fine.
+            $fmark = Wait-Page $fws "document.querySelectorAll('.ds-mark').length" 90
+            Say ("PROOF chain film mark={0} tab={1}" -f $fmark, $ftabId)
+            if ($fmark) { $null = Invoke-CdpEval $fws "document.querySelector('.ds-mark').click(); 'opened'" }
             $frows = Wait-Page $fws "document.querySelectorAll('.ds-row').length" 90
             Say ("PROOF chain film rows={0} tab={1}" -f $frows, $ftabId)
+            # What the film page itself offers, by name. If it is one generic row, there is no quality on this page to
+            # carry across the navigation, and the press that follows is a move to the download page, not a choice.
+            $flistJs = @'
+(() => { try { return JSON.stringify([...document.querySelectorAll('.ds-row')].map(r => ({q: (r.querySelector('.ds-q b') || {}).textContent, size: (r.querySelector('.ds-q span') || {}).textContent}))) } catch (e) { return 'error:' + e.message } })()
+'@
+            Say ("PROOF chain film list={0} tab={1}" -f (Invoke-CdpEval $fws $flistJs), $ftabId)
             if (-not $frows) { Say 'PROOF chain film=no-panel' }
             else {
                 $fkeysJs = @'
