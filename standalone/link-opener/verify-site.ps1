@@ -398,10 +398,62 @@ function Probe-Site([string]$ws, [string]$label, [string]$filmUrl) {
     $l = Invoke-CdpEval $ws $linkJs
     Say ("PROOF env {0} direct-link={1}" -f $label, $l)
     if (-not $l) { return }
-    $null = Invoke-Cdp $ws 'Page.navigate' @{ url = $l }
-    Start-Sleep -Seconds 5
+    $bodyJs = @'
+(() => { try { return String(((document.body && document.body.innerText) || '').length); } catch (e) { return '0'; } })()
+'@
+    $cookieJs = @'
+(() => { try { const c = String(document.cookie || ''); const names = c.split(';').map(x => x.split('=')[0].trim()).filter(Boolean); return 'cookies=' + names.length + ' names=' + names.join(','); } catch (e) { return 'cookies=unreadable'; } })()
+'@
+    # (a) The same link three times the way a script opens it: a plain top-level navigation, same tab. Every attempt
+    # says what came back - where it landed, how much document there was, and what cookies the page holds.
+    for ($k = 1; $k -le 3; $k++) {
+        $null = Invoke-Cdp $ws 'Page.navigate' @{ url = $l }
+        Start-Sleep -Seconds 5
+        $kl = Get-PageUrl $ws
+        Say ("PROOF env {0} nav{1} landed={2} body={3} {4}" -f $label, $k, $kl, (Invoke-CdpEval $ws $bodyJs), (Invoke-CdpEval $ws $cookieJs))
+        if ($kl -match '/category/dl/') { break }
+        # Back to the page the link lives on, so the next attempt starts where a person would start.
+        $null = Invoke-Cdp $ws 'Page.navigate' @{ url = $dh }
+        $null = Wait-Page $ws $linksCountJs 60
+    }
+    # (b) The same link pressed the way the extension presses it: a real mouse press on the anchor itself. The anchor is
+    # target=_blank, so the site's answer arrives in a tab of its own, and it is read there.
+    $null = Invoke-Cdp $ws 'Page.navigate' @{ url = $dh }
+    $null = Wait-Page $ws $linksCountJs 60
+    $boxJs = @'
+(() => {
+  const boxes = [...document.querySelectorAll('[data-quality]')];
+  const b = boxes.filter(x => (x.getAttribute('data-quality') || '').includes('480') && x.querySelector('a[href*="/l/"]')).pop();
+  if (!b) return '';
+  const links = [...b.querySelectorAll('a[href*="/l/"]')];
+  const a = links.find(x => /المباشر/.test(x.textContent || '')) || links[0];
+  if (!a) return '';
+  a.scrollIntoView({ block: 'center' });
+  const r = a.getBoundingClientRect();
+  return JSON.stringify({ x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2), href: a.href });
+})()
+'@
+    $bj = Invoke-CdpEval $ws $boxJs
+    $bb = $null
+    if ($bj) { try { $bb = $bj | ConvertFrom-Json } catch { $bb = $null } }
+    if (-not $bb) { Say ("PROOF env {0} press=no-anchor" -f $label) }
+    else {
+        $beforeIds = @(Get-Targets | Where-Object { $_.type -eq 'page' } | ForEach-Object { [string]$_.id })
+        $null = Invoke-Cdp $ws 'Input.dispatchMouseEvent' @{ type = 'mousePressed'; x = [double]$bb.x; y = [double]$bb.y; button = 'left'; clickCount = 1 }
+        Start-Sleep -Milliseconds 80
+        $null = Invoke-Cdp $ws 'Input.dispatchMouseEvent' @{ type = 'mouseReleased'; x = [double]$bb.x; y = [double]$bb.y; button = 'left'; clickCount = 1 }
+        Start-Sleep -Seconds 6
+        $newTab = $null
+        foreach ($t in (Get-Targets)) { if ($t.type -eq 'page' -and ($beforeIds -notcontains [string]$t.id)) { $newTab = $t; break } }
+        if (-not $newTab) { Say ("PROOF env {0} press=no-tab" -f $label) }
+        else {
+            $pws = [string]$newTab.webSocketDebuggerUrl
+            Say ("PROOF env {0} press=tab url={1} body={2} {3}" -f $label, [string]$newTab.url, (Invoke-CdpEval $pws $bodyJs), (Invoke-CdpEval $pws $cookieJs))
+            if ([string]$newTab.url -match '/category/dl/') { $ws = $pws }
+        }
+    }
     $land = Get-PageUrl $ws
-    $body = Invoke-CdpEval $ws "(() => { try { return String(((document.body && document.body.innerText) || '').length); } catch (e) { return '0'; } })()"
+    $body = Invoke-CdpEval $ws $bodyJs
     Say ("PROOF env {0} landed={1} body={2}" -f $label, $land, $body)
     if ($land -notmatch '/category/dl/') { return }
     $cntJs = @'
