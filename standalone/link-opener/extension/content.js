@@ -892,6 +892,14 @@
     return out.join(" ");
   }
 
+  // The gate's own link is a file when its address names one. A step's link is the site's own page and is pressed; the
+  // file's link is handed over instead, because a press on it is a navigation to the film, not a download of it.
+  function fileAddress(href) {
+    let u = null;
+    try { u = new URL(href); } catch { return false; }
+    return MEDIA.test(u.pathname);
+  }
+
   async function runGate() {
     if (!/\/category\/dl\//.test(location.pathname)) return false;
     if (!(typeof chrome !== "undefined" && chrome.storage && chrome.storage.local)) return false;
@@ -919,6 +927,20 @@
     // is the thing a person could not see without waiting out the countdown.
     gateSay("gate step=" + step + " btn=ready href=" + href.slice(0, 160) + " count=" + gateCount());
     try { await chrome.storage.local.set({ "downseed:gate": { at: Date.now(), href: m.href || "", q: m.q || "", step: step, last: href, nonce: m.nonce || "" } }); } catch { }
+    // The last link in the gate is the file itself, and pressing it is what plays the film in this tab instead of
+    // saving it. So it is not pressed: the address the page gave is handed to the path that already saves files - the
+    // same hand-off a press in the panel uses, which puts the referer on that one address and lets the browser's own
+    // downloader take it. The address is the page's own, character for character; nothing here rebuilds or edits it.
+    if (fileAddress(href)) {
+      let reply = null;
+      try {
+        reply = await chrome.runtime.sendMessage({ type: "downseed-handoff", url: href, referer: location.href, name: m.q || "" });
+      } catch (err) { reply = { ok: false, why: String((err && err.message) || err) }; }
+      // What the hand-off answered is the trail's last line: a refusal is a refusal with its reason, not a retry and
+      // not a silent press of the link it refused.
+      gateSay("gate step=" + step + " btn=handoff href=" + href.slice(0, 160) + " reply=" + (reply && reply.ok ? "ok" : "no:" + String((reply && reply.why) || "no-reply")));
+      return true;
+    }
     gateSay("gate step=" + step + " btn=pressed href=" + href.slice(0, 160));
     btn.click();
     return true;

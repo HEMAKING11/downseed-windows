@@ -2019,7 +2019,7 @@ try {
                     $seen += $g
                     Say ("PROOF gate walk={0}" -f $g)
                 }
-                if ($seen.Count -ge 2 -and $g -match 'step=2 btn=pressed') { break }
+                if ($seen.Count -ge 2 -and $g -match 'step=2 btn=(pressed|handoff)') { break }
                 Start-Sleep -Milliseconds 1000
             }
             if (-not $seen.Count) { Say 'PROOF gate walk=silent' }
