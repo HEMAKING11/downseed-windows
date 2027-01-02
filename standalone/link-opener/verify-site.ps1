@@ -1644,6 +1644,19 @@ try {
     if ($NoExtension) {
         # The control run: the same page, the same presses, nothing of ours loaded. Every line it prints is prefixed
         # env nonext= so it can be laid beside the same lines from the extension run and the difference read off.
+        # The host is learned the same way the normal run learns it - from where the site's own address lands - because
+        # this run has no earlier navigation to take it from. An empty host made the first control row walk
+        # "https:///find/" and prove nothing at all.
+        $cws0 = ''
+        foreach ($t in (Get-Targets)) { if ($t.type -eq 'page') { $cws0 = [string]$t.webSocketDebuggerUrl; break } }
+        if ($cws0) {
+            $null = Invoke-Cdp $cws0 'Page.navigate' @{ url = 'https://arabseed.com/' }
+            $null = Wait-Page $cws0 "location.href" 60
+            Start-Sleep -Seconds 2
+            $hereCtl = Invoke-CdpEval $cws0 "location.href"
+            if ($hereCtl -match '^https?://([^/]+)') { $siteHost = $Matches[1] }
+        }
+        Say ("PROOF env nonext host={0}" -f $siteHost)
         $searchUrl = "https://$siteHost/find/?word=$([uri]::EscapeDataString($Query))&type=movies"
         try { $null = Invoke-Cdp $bv.webSocketDebuggerUrl 'Target.createTarget' @{ url = $searchUrl } } catch { }
         Start-Sleep -Seconds 6
