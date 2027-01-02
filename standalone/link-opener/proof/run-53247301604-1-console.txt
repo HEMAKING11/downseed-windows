@@ -1,0 +1,263 @@
+PROOF runtime ps=7.6.11 clr=10.0.16 os=Microsoft Windows NT 10.0.26100.0
+PROOF zip name=downseed-link-opener-2.1.24.zip bytes=61758 sha256=26e7557a00578bbabafcbf08875bac12d4f4132977e7709daa6395e462cad486 entries=15 extension-name=Downseed Link Opener
+PROOF app installed=no processes=0
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=1172 downloads=D:\a\_temp\link-opener-site-dl-0cd91e92a9f745369c3c3b6a2872f48f
+PROOF worker url=chrome-extension://gobjeladebendcdnmekcnkhpkmcopcml/background.js name=Downseed Link Opener
+PROOF downloads set=D:\a\_temp\link-opener-site-dl-0cd91e92a9f745369c3c3b6a2872f48f by=browser
+PROOF header-probe {"ruleBeforeFetch":1,"fetchReferer":"https://myseed.sbs/","ruleAfterFetch":1}
+PROOF header-probe-fetch-referer https://myseed.sbs/
+PROOF dlprobe httpbin {"ruleId":999001,"asked":"https://httpbin.org/headers","steps":["rule-added"],"ruleBefore":1,"id":1,"ruleAfter":1,"state":"complete","bytes":414,"finalUrl":"https://httpbin.org/headers","askedUrl":"https://httpbin.org/headers","file":"D:\\a\\_temp\\link-opener-site-dl-0cd91e92a9f745369c3c3b6a2872f48f\\headers.json","redirected":false}
+PROOF dlprobe-result httpbin state=complete bytes=414 error= redirected=no rule-before=1 rule-after=1
+PROOF dlprobe-address httpbin asked=https://httpbin.org/headers final=https://httpbin.org/headers
+PROOF header-probe-body {   "headers": {     "Accept-Encoding": "gzip, deflate, br, zstd",     "Accept-Language": "en-US,en;q=0.9",     "Host": "httpbin.org",     "Priority": "u=4, i",     "Sec-Fetch-Dest": "empty",     "Sec-Fetch-Mode": "navigate",     "Sec-Fetch-Site": "cross-site",     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"   } } 
+PROOF header-probe-download-referer absent
+PROOF activation worker-nav body={"url":"https://httpbin.org/headers","has":false,"body":"{\n  \"headers\": {\n    \"Accept\": \"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7\",\n    \"Accept-Encoding\": \"gzip, deflate, br, zstd\",\n    \"Accept-Language\": \"en-US,en;q=0.9\",\n    \"Host\": \"httpbin.org\",\n    \"Priority\": \"u=0, i\",\n    \"Sec-Ch-Ua\": \"\\\"Microsoft Edge\\\";v=\\\"159\\\", \\\"Not/A)Brand\\\";v=\\\"8\\\", \\\"Chromium\\\";v=\\\"159\\\"\",\n    \"Sec-Ch-Ua-Mobile\": \"?0\",\n    \"Sec-Ch-Ua-Platform\": \"\\\"Windows\\\"\",\n    \"Sec-Fetch-Dest\": \"document\",\n    \"Sec-Fetch-Mode\": \"navigate\",\n    \"Sec-Fetch-Site\": \"none\",\n    \"Upgrade-Insecure-Requests\": \"1\",\n    \"User-Agent\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ("}
+PROOF activation worker-nav sec-fetch-user=no
+PROOF activation script-click sec-fetch-user=no landed=yes
+PROOF activation script-click body={"url":"https://httpbin.org/headers","has":false,"body":"{\n  \"headers\": {\n    \"Accept\": \"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7\",\n    \"Accept-Encoding\": \"gzip, deflate, br, zstd\",\n    \"Accept-Language\": \"en-US,en;q=0.9\",\n    \"Host\": \"httpbin.org\",\n    \"Priority\": \"u=0, i\",\n    \"Sec-Ch-Ua\": \"\\\"Microsoft Edge\\\";v=\\\"159\\\", \\\"Not/A)Brand\\\";v=\\\"8\\\", \\\"Chromium\\\";v=\\\"159\\\"\",\n    \"Sec-Ch-Ua-Mobile\": \"?0\",\n    \"Sec-Ch-Ua-Platform\": \"\\\"Windows\\\"\",\n    \"Sec-Fetch-Dest\": \"document\",\n    \"Sec-Fetch-Mode\": \"navigate\",\n    \"Sec-Fetch-Site\": \"cross-site\",\n    \"Upgrade-Insecure-Requests\": \"1\",\n    \"User-Agent\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/53"}
+PROOF activation mouse-click sec-fetch-user=yes landed=yes
+PROOF activation mouse-click body={"url":"https://httpbin.org/headers","has":true,"body":"{\n  \"headers\": {\n    \"Accept\": \"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7\",\n    \"Accept-Encoding\": \"gzip, deflate, br, zstd\",\n    \"Accept-Language\": \"en-US,en;q=0.9\",\n    \"Host\": \"httpbin.org\",\n    \"Priority\": \"u=0, i\",\n    \"Sec-Ch-Ua\": \"\\\"Microsoft Edge\\\";v=\\\"159\\\", \\\"Not/A)Brand\\\";v=\\\"8\\\", \\\"Chromium\\\";v=\\\"159\\\"\",\n    \"Sec-Ch-Ua-Mobile\": \"?0\",\n    \"Sec-Ch-Ua-Platform\": \"\\\"Windows\\\"\",\n    \"Sec-Fetch-Dest\": \"document\",\n    \"Sec-Fetch-Mode\": \"navigate\",\n    \"Sec-Fetch-Site\": \"cross-site\",\n    \"Sec-Fetch-User\": \"?1\",\n    \"Upgrade-Insecure-Requests\": \"1\",\n    \"User-Agent\": \"Mozilla/5.0 (Windows NT 10.0"}
+PROOF predicate case=1 want=refuse got=refuse why=name ok=yes
+PROOF predicate case=2 want=refuse got=refuse why=type ok=yes
+PROOF predicate case=3 want=refuse got=refuse why=size ok=yes
+PROOF predicate case=4 want=pass got=pass why=none ok=yes
+PROOF predicate case=5 want=pass got=pass why=none ok=yes
+PROOF predicate case=6 want=pass got=pass why=none ok=yes
+PROOF predicate case=7 want=pass got=pass why=none ok=yes
+PROOF predicate case=8 want=pass got=pass why=none ok=yes
+PROOF predicate all=yes
+PROOF site domain=https://myseed.sbs/
+PROOF site search=https://myseed.sbs/find/?word=%D9%81%D9%8A%D9%84%D9%85&type=movies cards=24
+PROOF site page=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-adam-and-eve-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ mark=1 cards-tried=1
+PROOF site download-href=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-adam-and-eve-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/
+PROOF site content-script=no-note body-children=37
+PROOF site mark-state exists=1 visible=1 rect=935,1160,36,36
+PROOF frame site-page path=D:\a\_temp\runs-53247301604\run-1\frame-site-page.png bytes=412249
+PROOF trace site-button sel=a[href*=download] x=852 y=304
+PROOF trace site #1 POST https://luugy.com/5/10957516/?oo=1&js_build=iclick-v1.2046.0&userId=08041fc347c046c8fbc321c23887e2aa&fsa=3&dmn=bvtpk.com&tt=2&ix=0&tspl=419&cslt=0 type=XHR init=script status=204 target=page https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-adam-and-eve-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ from=-
+PROOF trace-hdr site #1 referer=https://myseed.sbs/ | origin=https://myseed.sbs | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=cross-site | content-type=text/plain;charset=UTF-8 | accept=*/*
+PROOF trace site #2 GET chrome-extension://gobjeladebendcdnmekcnkhpkmcopcml/icons/icon32.png type=Image init=script status=200 target=page https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-adam-and-eve-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ from=-
+PROOF trace-hdr site #2 referer=
+PROOF trace site total=2
+PROOF trace site file=D:\a\_temp\runs-53247301604\run-1\trace-site.json
+PROOF site qualities=[{"q":"تحميل 1080p","size":"596.92 MB · 4 سيرفرات"},{"q":"تحميل 720p","size":"407.89 MB · 4 سيرفرات"},{"q":"تحميل 480p","size":"245.90 MB · 4 سيرفرات"}]
+PROOF frame site-panel path=D:\a\_temp\runs-53247301604\run-1\frame-site-panel.png bytes=147899
+PROOF trace ours #1 GET https://myseed.sbs/category/dl/?r=312419753 type=Document init=other status=200 target=page  from=https://myseed.sbs/l/aHR0cHM6Ly9kLmFyYWJzZWVkLnRvcC92ZDZ4dnBteTd6bGI=
+PROOF trace-hdr ours #1 referer=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-adam-and-eve-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/
+PROOF trace ours #2 GET https://fonts.googleapis.com/css2?family=Righteous&display=swap type=Stylesheet init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #2 referer=https://myseed.sbs/ | sec-fetch-dest=style | sec-fetch-mode=no-cors | sec-fetch-site=cross-site | accept=text/css,*/*;q=0.1
+PROOF trace ours #3 GET https://bvtpk.com/tag.min.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #3 referer=https://myseed.sbs/ | sec-fetch-dest=script | sec-fetch-mode=no-cors | sec-fetch-site=cross-site | accept=*/*
+PROOF trace ours #4 GET https://cdn.lordicon.com/rqmwejgl.json type=Fetch init=script status=200 target=page  from=-
+PROOF trace-hdr ours #4 referer=https://myseed.sbs/ | origin=https://myseed.sbs | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=cross-site | accept=*/*
+PROOF trace ours #5 GET https://cdn.lordicon.com/kamzpmlj.json type=Fetch init=script status=200 target=page  from=-
+PROOF trace-hdr ours #5 referer=https://myseed.sbs/ | origin=https://myseed.sbs | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=cross-site | accept=*/*
+PROOF trace ours #6 GET https://cdn.lordicon.com/dplhundz.json type=Fetch init=script status=200 target=page  from=-
+PROOF trace-hdr ours #6 referer=https://myseed.sbs/ | origin=https://myseed.sbs | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=cross-site | accept=*/*
+PROOF trace ours #7 GET https://cdn.lordicon.com/kuxgvkkj.json type=Fetch init=script status=200 target=page  from=-
+PROOF trace-hdr ours #7 referer=https://myseed.sbs/ | origin=https://myseed.sbs | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=cross-site | accept=*/*
+PROOF trace ours #8 GET https://myseed.sbs/dlz/fonts/Font-Medium.woff2 type=Font init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #8 referer=https://myseed.sbs/category/dl/?r=312419753 | origin=https://myseed.sbs | sec-fetch-dest=font | sec-fetch-mode=cors | sec-fetch-site=same-origin | accept=*/* | cookie=yes
+PROOF trace ours #9 GET https://myseed.sbs/dlz/fonts/Font-Bold.woff2 type=Font init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #9 referer=https://myseed.sbs/category/dl/?r=312419753 | origin=https://myseed.sbs | sec-fetch-dest=font | sec-fetch-mode=cors | sec-fetch-site=same-origin | accept=*/* | cookie=yes
+PROOF trace ours #10 GET https://myseed.sbs/dlz/webfonts/fa-light-300.woff2 type=Font init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #10 referer=https://myseed.sbs/dlz/css/all.css | origin=https://myseed.sbs | sec-fetch-dest=font | sec-fetch-mode=cors | sec-fetch-site=same-origin | accept=*/* | cookie=yes
+PROOF trace ours #11 GET https://myseed.sbs/dlz/webfonts/fa-solid-900.woff2 type=Font init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #11 referer=https://myseed.sbs/dlz/css/all.css | origin=https://myseed.sbs | sec-fetch-dest=font | sec-fetch-mode=cors | sec-fetch-site=same-origin | accept=*/* | cookie=yes
+PROOF trace ours #12 POST https://luugy.com/5/10957516/?oo=1&js_build=iclick-v1.2046.0&userId=08041fc347c046c8fbc321c23887e2aa&fsa=3&dmn=bvtpk.com&tt=2&ix=0&tspl=1666&cslt=12 type=XHR init=script status=204 target=page  from=-
+PROOF trace-hdr ours #12 referer=https://myseed.sbs/ | origin=https://myseed.sbs | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=cross-site | content-type=text/plain;charset=UTF-8 | accept=*/*
+PROOF trace ours #13 GET chrome-extension://gobjeladebendcdnmekcnkhpkmcopcml/icons/icon32.png type=Image init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #13 referer=
+PROOF trace ours #14 GET https://myseed.sbs/dlz/favicon.ico type=Other init=other status=200 target=page  from=-
+PROOF trace-hdr ours #14 referer=https://myseed.sbs/category/dl/?r=312419753 | sec-fetch-dest=image | sec-fetch-mode=no-cors | sec-fetch-site=same-origin | accept=image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8 | cookie=yes
+PROOF trace ours #15 GET https://cdn.lordicon.com/lordicon.js type=Script init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #15 referer=https://myseed.sbs/
+PROOF trace ours #16 GET https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.1/jquery.min.js type=Script init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #16 referer= | origin=https://myseed.sbs
+PROOF trace ours #17 GET https://myseed.sbs/js/jquery-1.8.3.js type=Script init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #17 referer=https://myseed.sbs/category/dl/?r=312419753&as_dc1c971cacb7=1
+PROOF trace ours #18 GET https://myseed.sbs/js/owl.carousel.min.js type=Script init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #18 referer=https://myseed.sbs/category/dl/?r=312419753&as_dc1c971cacb7=1
+PROOF trace ours #19 GET https://myseed.sbs/js/jquery.countdown360.min.js type=Script init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #19 referer=https://myseed.sbs/category/dl/?r=312419753&as_dc1c971cacb7=1
+PROOF trace ours #20 GET https://myseed.sbs/css/style1.css?v=1795761191 type=Stylesheet init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #20 referer=https://myseed.sbs/category/dl/?r=312419753&as_dc1c971cacb7=1 | sec-fetch-dest=style | sec-fetch-mode=no-cors | sec-fetch-site=same-origin | accept=text/css,*/*;q=0.1 | cookie=yes
+PROOF trace ours #21 GET https://myseed.sbs/dlz/css/all.css type=Stylesheet init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #21 referer=https://myseed.sbs/category/dl/?r=312419753&as_dc1c971cacb7=1
+PROOF trace ours #22 GET https://myseed.sbs/dlz/css/core.css?v=1560657357 type=Stylesheet init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #22 referer=https://myseed.sbs/category/dl/?r=312419753&as_dc1c971cacb7=1 | sec-fetch-dest=style | sec-fetch-mode=no-cors | sec-fetch-site=same-origin | accept=text/css,*/*;q=0.1 | cookie=yes
+PROOF trace ours #23 GET https://myseed.sbs/dlz/css/main.css?v=2054898154 type=Stylesheet init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #23 referer=https://myseed.sbs/category/dl/?r=312419753&as_dc1c971cacb7=1 | sec-fetch-dest=style | sec-fetch-mode=no-cors | sec-fetch-site=same-origin | accept=text/css,*/*;q=0.1 | cookie=yes
+PROOF trace ours #24 GET https://myseed.sbs/dlz/css/mobile.css?v=1727551083 type=Stylesheet init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #24 referer=https://myseed.sbs/category/dl/?r=312419753&as_dc1c971cacb7=1 | sec-fetch-dest=style | sec-fetch-mode=no-cors | sec-fetch-site=same-origin | accept=text/css,*/*;q=0.1 | cookie=yes
+PROOF trace ours #25 GET https://fonts.googleapis.com/css2?family=Righteous&display=swap type=Stylesheet init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #25 referer=https://myseed.sbs/
+PROOF trace ours #26 GET https://www.googletagmanager.com/gtag/js?id=G-49B6C8LDM6 type=Script init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #26 referer=https://myseed.sbs/
+PROOF trace ours #27 GET https://bvtpk.com/tag.min.js type=Script init=script status=304 target=page  from=-
+PROOF trace-hdr ours #27 referer=https://myseed.sbs/ | sec-fetch-dest=script | sec-fetch-mode=no-cors | sec-fetch-site=cross-site | accept=*/*
+PROOF trace ours #28 GET https://cdn.lordicon.com/rqmwejgl.json type=Fetch init=script status=200 target=page  from=-
+PROOF trace-hdr ours #28 referer=https://myseed.sbs/
+PROOF trace ours #29 GET https://cdn.lordicon.com/kamzpmlj.json type=Fetch init=script status=200 target=page  from=-
+PROOF trace-hdr ours #29 referer=https://myseed.sbs/
+PROOF trace ours #30 GET https://cdn.lordicon.com/dplhundz.json type=Fetch init=script status=200 target=page  from=-
+PROOF trace-hdr ours #30 referer=https://myseed.sbs/
+PROOF trace ours #31 GET https://cdn.lordicon.com/kuxgvkkj.json type=Fetch init=script status=200 target=page  from=-
+PROOF trace-hdr ours #31 referer=https://myseed.sbs/
+PROOF trace ours #32 GET https://cdn.lordicon.com/kuxgvkkj.json type=Fetch init=script status=200 target=page  from=-
+PROOF trace-hdr ours #32 referer=https://myseed.sbs/
+PROOF trace ours #33 GET https://myseed.sbs/dlz/fonts/Font-Medium.woff2 type=Font init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #33 referer=https://myseed.sbs/category/dl/?r=312419753&as_dc1c971cacb7=1 | origin=https://myseed.sbs
+PROOF trace ours #34 GET https://myseed.sbs/dlz/fonts/Font-Bold.woff2 type=Font init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #34 referer=https://myseed.sbs/category/dl/?r=312419753&as_dc1c971cacb7=1 | origin=https://myseed.sbs
+PROOF trace ours #35 GET https://myseed.sbs/dlz/webfonts/fa-light-300.woff2 type=Font init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #35 referer=https://myseed.sbs/dlz/css/all.css | origin=https://myseed.sbs
+PROOF trace ours #36 GET https://myseed.sbs/dlz/webfonts/fa-solid-900.woff2 type=Font init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #36 referer=https://myseed.sbs/dlz/css/all.css | origin=https://myseed.sbs
+PROOF trace ours #37 POST https://luugy.com/5/10957516/?oo=1&js_build=iclick-v1.2046.0&userId=08041fc347c046c8fbc321c23887e2aa&fsa=3&dmn=bvtpk.com&tt=2&ix=0&tspl=1295&cslt=0 type=XHR init=script status=204 target=page  from=-
+PROOF trace-hdr ours #37 referer=https://myseed.sbs/ | origin=https://myseed.sbs | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=cross-site | content-type=text/plain;charset=UTF-8 | accept=*/*
+PROOF trace ours #38 GET chrome-extension://gobjeladebendcdnmekcnkhpkmcopcml/icons/icon32.png type=Image init=script status=200 target=page  from=-
+PROOF trace-hdr ours #38 referer=
+PROOF trace ours total=38
+PROOF trace ours file=D:\a\_temp\runs-53247301604\run-1\trace-ours.json
+PROOF trace-diff press site=2 ours=38 only-site=1 only-ours=25
+PROOF trace-diff press only-site POST https://luugy.com/5/10957516/?oo=1&js_build=iclick-v1.2046.0&userId=08041fc347c046c8fbc321c23887e2aa&fsa=3&dmn=bvtpk.com&tt=2&ix=0&tspl=419&cslt=0
+PROOF trace-diff press only-ours GET https://myseed.sbs/dlz/webfonts/fa-light-300.woff2
+PROOF trace-diff press only-ours GET https://cdn.lordicon.com/kamzpmlj.json
+PROOF trace-diff press only-ours GET https://myseed.sbs/dlz/css/all.css
+PROOF trace-diff press only-ours GET https://cdn.lordicon.com/lordicon.js
+PROOF trace-diff press only-ours POST https://luugy.com/5/10957516/?oo=1&js_build=iclick-v1.2046.0&userId=08041fc347c046c8fbc321c23887e2aa&fsa=3&dmn=bvtpk.com&tt=2&ix=0&tspl=1295&cslt=0
+PROOF trace-diff press only-ours GET https://myseed.sbs/dlz/css/main.css?v=2054898154
+PROOF trace-diff press only-ours GET https://myseed.sbs/dlz/favicon.ico
+PROOF trace-diff press only-ours GET https://myseed.sbs/js/owl.carousel.min.js
+PROOF trace-diff press only-ours GET https://bvtpk.com/tag.min.js
+PROOF trace-diff press only-ours GET https://myseed.sbs/css/style1.css?v=1795761191
+PROOF trace-diff press only-ours POST https://luugy.com/5/10957516/?oo=1&js_build=iclick-v1.2046.0&userId=08041fc347c046c8fbc321c23887e2aa&fsa=3&dmn=bvtpk.com&tt=2&ix=0&tspl=1666&cslt=12
+PROOF trace-diff press only-ours GET https://fonts.googleapis.com/css2?family=Righteous&display=swap
+PROOF trace-diff press only-ours GET https://myseed.sbs/dlz/fonts/Font-Bold.woff2
+PROOF trace-diff press only-ours GET https://myseed.sbs/dlz/webfonts/fa-solid-900.woff2
+PROOF trace-diff press only-ours GET https://myseed.sbs/dlz/css/mobile.css?v=1727551083
+PROOF trace-diff press only-ours GET https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.1/jquery.min.js
+PROOF trace-diff press only-ours GET https://myseed.sbs/js/jquery.countdown360.min.js
+PROOF trace-diff press only-ours GET https://cdn.lordicon.com/rqmwejgl.json
+PROOF trace-diff press only-ours GET https://cdn.lordicon.com/kuxgvkkj.json
+PROOF trace-diff press only-ours GET https://cdn.lordicon.com/dplhundz.json
+PROOF trace-diff press only-ours GET https://myseed.sbs/category/dl/?r=312419753
+PROOF trace-diff press only-ours GET https://myseed.sbs/dlz/fonts/Font-Medium.woff2
+PROOF trace-diff press only-ours GET https://www.googletagmanager.com/gtag/js?id=G-49B6C8LDM6
+PROOF trace-diff press only-ours GET https://myseed.sbs/js/jquery-1.8.3.js
+PROOF trace-diff press only-ours GET https://myseed.sbs/dlz/css/core.css?v=1560657357
+PROOF trace-diff press differs GET chrome-extension://gobjeladebendcdnmekcnkhpkmcopcml/icons/icon32.png :: initiator :: site=script :: ours=parser
+PROOF trace-diff press differing=1
+PROOF chain landed=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-adam-and-eve-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/ tab=62EE115411D51EAB5C47E193C3518020
+PROOF chain action=no-pending keys=syncDate,syncId,syncFsa,syncOrigin tab=62EE115411D51EAB5C47E193C3518020
+PROOF chain pending=none tab=62EE115411D51EAB5C47E193C3518020
+PROOF chain pending-keys=syncDate,syncId,syncFsa,syncOrigin tab=62EE115411D51EAB5C47E193C3518020
+PROOF chain server-links=12 tab=62EE115411D51EAB5C47E193C3518020
+PROOF host-html url=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-adam-and-eve-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/ bytes=20000 file=D:\a\_temp\runs-53247301604\run-1\host-page.html
+PROOF host-shape section=section.blocks__section.mt__30 > div.content__wrapper > div.main__head.mb__20 > div.__right__title > h2.__head__text
+PROOF host-shape children=6
+PROOF gate anti-adblock=present tab=62EE115411D51EAB5C47E193C3518020
+PROOF gate rect=0x0 tab=62EE115411D51EAB5C47E193C3518020
+PROOF gate PRESS | root > div#arabseed-anti-adblock > div.anti-adblock-actions > button#arabseed-adblock-check | تحقق مرة أخرى | href= tab=62EE115411D51EAB5C47E193C3518020
+PROOF gate why=مانع الإعلانات مفعّلتم إيقاف سيرفرات التحميل مؤقتًا. يرجى تعطيل مانع الإعلانات لهذا الموقع. إذا كنت تستخدم Brave، افتح الصفحة بمتصفح آخر لعرض سيرفرات التحميل.تحقق مرة أخرى بعد تعطيل مانع الإعلانات أو استخدام متصفح آخر، اضغط «تحقق مرة أخرى». tab=62EE115411D51EAB5C47E193C3518020
+PROOF echo base=http://127.0.0.1:9447 referer=http://127.0.0.1:9447/page
+PROOF echo browser-cmdline="C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --load-extension=D:\a\_temp\link-opener-site-0062d9db858846298e8c5d7bb5ec2d17 --disable-extensions-except=D:\a\_temp\link-opener-site-0062d9db858846298e8c5d7bb5ec2d17 --user-data-dir=D:\a\_temp\link-opener-site-profile-e637e844bab24f6684c11be07faccb6f --remote-debugging-port=9347 --no-first-run --no-default-browser-check --disable-component-update --remote-allow-origins=* --enable-logging=stderr about:blank
+PROOF echo listening=9447
+PROOF primed gate=no probe=none
+PROOF echo site-path page=1 link=box-ok
+PROOF echo site-path after=http://127.0.0.1:9447/page
+PROOF echo rule=armed
+PROOF echo our-path button={"primed":true,"probe":"none","label":"نزّل","x":605,"y":1088,"w":62,"h":32,"vh":608}
+PROOF echo our-path after=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-adam-and-eve-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
+PROOF activation primed-click sec-fetch-user=no landed=no
+PROOF echo table=incomplete site-arrived=yes ours-arrived=no paths=[/page,/ping,/favicon.ico,/site]
+PROOF site press=pressed تحميل 480p
+PROOF site card-after-press=["","","رايحين سيرفر الموقع…"] tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-adam-and-eve-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/ rows=3
+PROOF activation site-press=unknown
+PROOF site kept card=yes tab=no rows=yes expected-tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-adam-and-eve-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
+PROOF site page-kept=no
+PROOF site tabs before=2 after=2 restored-after=0s
+PROOF gate walk=gate step=2 btn=pressed href=https://cdnfdcp2505.myseed.cfd/d/cqqyoavtfsrnuwfuyj6jb3vsw6rmgep64vicysfblmzuhajmlhniwmthemp27v5nwksy5mbe/[myseed].Adam.And.Eve.2026.480p.AMZN.WEB.mp4
+PROOF site waiting states=["","","رايحين سيرفر الموقع…"]
+PROOF downloads-all=[{"id":2,"state":"complete","bytes":707,"name":"D:\\a\\_temp\\link-opener-site-dl-0cd91e92a9f745369c3c3b6a2872f48f\\echo-4.txt","url":"http://127.0.0.1:9447/site"}]
+PROOF on-disk=D:\a\_temp\link-opener-site-dl-0cd91e92a9f745369c3c3b6a2872f48f\echo-4.txt:707
+PROOF info local-only download=echo-4.txt url=http://127.0.0.1:9447/site bytes=707
+PROOF download error=no download from the site appeared in the browser (panel says: ["","","رايحين سيرفر الموقع…"]) (worker says: null) (worker-target: yes)
+PROOF chain film mark=1 tab=3DB6E543E870EC56E93C997C4BB8C7D9
+PROOF chain film rows=3 tab=3DB6E543E870EC56E93C997C4BB8C7D9
+PROOF chain film list=[{"q":"تحميل 1080p","size":"596.92 MB · 4 سيرفرات"},{"q":"تحميل 720p","size":"407.89 MB · 4 سيرفرات"},{"q":"تحميل 480p","size":"245.90 MB · 4 سيرفرات"}] tab=3DB6E543E870EC56E93C997C4BB8C7D9
+PROOF chain film keys-before=empty tab=3DB6E543E870EC56E93C997C4BB8C7D9
+PROOF chain film press=pressed تحميل 480p
+PROOF chain film landed=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-adam-and-eve-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/ tab=3DB6E543E870EC56E93C997C4BB8C7D9
+PROOF chain film server-links=12 tab=3DB6E543E870EC56E93C997C4BB8C7D9
+PROOF chain film action=pressed:تحميل 480p tab=3DB6E543E870EC56E93C997C4BB8C7D9
+PROOF chain film where=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-adam-and-eve-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/ tab=3DB6E543E870EC56E93C997C4BB8C7D9
+PROOF chain film pending=none tab=3DB6E543E870EC56E93C997C4BB8C7D9
+PROOF chain film keys-after=empty tab=3DB6E543E870EC56E93C997C4BB8C7D9
+PROOF frame chain-film path=D:\a\_temp\runs-53247301604\run-1\frame-chain-film.png bytes=157776
+PROOF env ext film=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-adam-and-eve-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
+PROOF env ext notice=anti-adblock=absent
+PROOF env ext download-href=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-adam-and-eve-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/
+PROOF env ext direct-link=https://myseed.sbs/l/aHR0cHM6Ly9kLmFyYWJzZWVkLnRvcC92ZDZ4dnBteTd6bGI=
+PROOF env ext nav1 landed=https://myseed.sbs/category/dl/?r=508051066 body=807 cookies=4 names=_ga,_lnk_312419753,_lnk_508051066,_ga_49B6C8LDM6
+PROOF env ext press=tab url=https://www.google.com/?zx=1798864390658 body=631 cookies=1 names=SEARCH_SAMESITE
+PROOF env ext landed=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-adam-and-eve-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/ body=1293
+PROOF referer-maintab open={"ok":true,"tabId":523816828}
+PROOF referer-maintab body={   "headers": {     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",     "Accept-Encoding": "gzip, deflate, br, zstd",     "Accept-Language": "en-US,en;q=0.9",     "Host": "httpbin.org",     "Priorit
+PROOF referer-maintab referer=https://myseed.sbs/
+PROOF series search=https://myseed.sbs/find/?word=%D9%85%D8%B3%D9%84%D8%B3%D9%84&type=series episodes=20
+PROOF series candidate 0 url=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-adam-and-eve-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ run=no-run
+PROOF series candidate 1 url=https://myseed.sbs/%d8%a8%d8%b1%d9%86%d8%a7%d9%85%d8%ac-%d9%85%d9%84%d9%8a%d9%88%d9%86-%d8%a8%d8%a7%d9%88%d9%86%d8%af-%d9%85%d9%86%d9%8a%d9%88-%d9%85%d8%b5%d8%b1-s3-eps6/ run=has-run
+PROOF series page=https://myseed.sbs/%d8%a8%d8%b1%d9%86%d8%a7%d9%85%d8%ac-%d9%85%d9%84%d9%8a%d9%88%d9%86-%d8%a8%d8%a7%d9%88%d9%86%d8%af-%d9%85%d9%86%d9%8a%d9%88-%d9%85%d8%b5%d8%b1-s3-eps6/ mark=1 title=برنامج مليون باوند منيو مصر الموسم الثالث الحلقة 6 السادسة
+PROOF frame series-page path=D:\a\_temp\runs-53247301604\run-1\frame-series-page.png bytes=386389
+PROOF series episode where=الحلقة 6 · التحميل المباشر qualities=[{"q":"تحميل 720p","size":"907.91 MB · 4 سيرفرات"},{"q":"تحميل 480p","size":"494.24 MB · 4 سيرفرات"}]
+PROOF frame series-panel path=D:\a\_temp\runs-53247301604\run-1\frame-series-panel.png bytes=386389
+PROOF series back=back
+PROOF series list count=6 rows=["الحلقة 1","الحلقة 2","الحلقة 3","الحلقة 4","الحلقة 5","الحلقة 6"]
+PROOF frame series-list path=D:\a\_temp\runs-53247301604\run-1\frame-series-list.png bytes=386389
+PROOF series pick=picked الحلقة 1
+PROOF series picked where=الحلقة 1 · التحميل المباشر qualities=[{"q":"تحميل 720p","size":"853.43 MB · 4 سيرفرات"},{"q":"تحميل 480p","size":"480.65 MB · 4 سيرفرات"}]
+PROOF frame series-picked path=D:\a\_temp\runs-53247301604\run-1\frame-series-picked.png bytes=386389
+PROOF series press=pressed تحميل 480p
+PROOF series where=https://myseed.sbs/%d8%a8%d8%b1%d9%86%d8%a7%d9%85%d8%ac-%d9%85%d9%84%d9%8a%d9%88%d9%86-%d8%a8%d8%a7%d9%88%d9%86%d8%af-%d9%85%d9%86%d9%8a%d9%88-%d9%85%d8%b5%d8%b1-s3-eps6/download/ tab=663342FB5C96776F87A430AE2BF94EBB
+PROOF series action=pressed:تحميل 480p tab=663342FB5C96776F87A430AE2BF94EBB
+PROOF series pending=none tab=663342FB5C96776F87A430AE2BF94EBB
+PROOF series keys-after=empty tab=663342FB5C96776F87A430AE2BF94EBB
+PROOF series server-links=8 tab=663342FB5C96776F87A430AE2BF94EBB
+PROOF series landed=https://myseed.sbs/%d8%a8%d8%b1%d9%86%d8%a7%d9%85%d8%ac-%d9%85%d9%84%d9%8a%d9%88%d9%86-%d8%a8%d8%a7%d9%88%d9%86%d8%af-%d9%85%d9%86%d9%8a%d9%88-%d9%85%d8%b5%d8%b1-s3-eps6/download/ tab=663342FB5C96776F87A430AE2BF94EBB
+PROOF series card-after-press=["",""] tab=https://myseed.sbs/%d8%a8%d8%b1%d9%86%d8%a7%d9%85%d8%ac-%d9%85%d9%84%d9%8a%d9%88%d9%86-%d8%a8%d8%a7%d9%88%d9%86%d8%af-%d9%85%d9%86%d9%8a%d9%88-%d9%85%d8%b5%d8%b1-s3-eps6/download/ rows=2 picked-rows=2 expected-tab=https://myseed.sbs/%d8%a8%d8%b1%d9%86%d8%a7%d9%85%d8%ac-%d9%85%d9%84%d9%8a%d9%88%d9%86-%d8%a8%d8%a7%d9%88%d9%86%d8%af-%d9%85%d9%86%d9%8a%d9%88-%d9%85%d8%b5%d8%b1-s3-eps6/
+PROOF activation series-press=unknown
+PROOF series kept card=no tab=yes rows=yes
+PROOF series page-kept=no
+PROOF tabs still-open=8 urls=https://myseed.sbs/category/dl/?r=952939356 | https://myseed.sbs/%d8%a8%d8%b1%d9%86%d8%a7%d9%85%d8%ac-%d9%85%d9%84%d9%8a%d9%88%d9%86-%d8%a8%d8%a7%d9%88%d9%86%d8%af-%d | https://www.google.com/?zx=1798864390658 | https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-adam-and-eve-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/ | https://myseed.sbs/category/dl/?r=508051066 | https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-adam-and-eve-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/ | https://myseed.sbs/category/dl/?r=312419753&as_dc1c971cacb7=1 | https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-adam-and-eve-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/
+PROOF series tabs before=7 after=8 restored-after=25s
+PROOF series tabs extra source=ours foreign=[https://www.google.com/?zx=1798864390658]
+PROOF series waiting states=["",""]
+PROOF downloads-all=[{"id":2,"state":"complete","bytes":707,"name":"D:\\a\\_temp\\link-opener-site-dl-0cd91e92a9f745369c3c3b6a2872f48f\\echo-4.txt","url":"http://127.0.0.1:9447/site"}]
+PROOF on-disk=D:\a\_temp\link-opener-site-dl-0cd91e92a9f745369c3c3b6a2872f48f\echo-4.txt:707
+PROOF info series download=none panel=["",""] worker=null target=yes
+PROOF series-trace site-button=none
+PROOF series-trace our-button sel=.ds-row 480p .ds-go x=636 y=1115 tab=52306628D23C5DBFDF5DC50ACA9BE935
+PROOF trace series-ours #1 POST https://www.google-analytics.com/g/collect?v=2&tid=G-49B6C8LDM6&gtm=45je6cg1v9264375683za208zd9264375683xf1&_p=1798864549832&gcd=13l3l3l3l3l1&npa=1&dma=0&_eu=AAAAAAQ&cid=783818161.1798863903&frm=0&ngs=1&pscdl=noapi&rcb=2&sr=1024x768&uaa=x86&uab=64&uafvl=Microsoft%2520Edge%3B159.0.4402.55%7CNot%252FA)Brand%3B8.0.0.0%7CChromium%3B159.0.8154.59&uam=&uamb=0&uap=Windows&uapv=19.0.0&uaw=0&ul=en-us&_s=1&tag_exp=115616986~115938466~115938469~118012007~120213116~120385423~125040403~125040411&dl=https%3A%2F%2Fmyseed.sbs%2F%D8%A8%D8%B1%D9%86%D8%A7%D9%85%D8%AC-%D9%85%D9%84%D9%8A%D9%88%D9%86-%D8%A8%D8%A7%D9%88%D9%86%D8%AF-%D9%85%D9%86%D9%8A%D9%88-%D9%85%D8%B5%D8%B1-s3-eps6%2F&dp=%2F%D8%A8%D8%B1%D9%86%D8%A7%D9%85%D8%AC-%D9%85%D9%84%D9%8A%D9%88%D9%86-%D8%A8%D8%A7%D9%88%D9%86%D8%AF-%D9%85%D9%86%D9%8A%D9%88-%D9%85%D8%B5%D8%B1-s3-eps6%2F&dt=%D8%A8%D8%B1%D9%86%D8%A7%D9%85%D8%AC%20%D9%85%D9%84%D9%8A%D9%88%D9%86%20%D8%A8%D8%A7%D9%88%D9%86%D8%AF%20%D9%85%D9%86%D9%8A%D9%88%20%D9%85%D8%B5%D8%B1%20%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%AB%D8%A7%D9%84%D8%AB%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%206%20%D8%A7%D9%84%D8%B3%D8%A7%D8%AF%D8%B3%D8%A9%20%7C%20%D9%85%D8%A7%D9%8A%20%D8%B3%D9%8A%D8%AF%20-%20MySeed&sid=1798863903&sct=1&seg=1&_tu=QAg&en=page_view&_ee=1&ep.canonical_page_location=https%3A%2F%2Fmyseed.sbs%2F%25d8%25a8%25d8%25b1%25d9%2586%25d8%25a7%25d9%2585%25d8%25ac-%25d9%2585%25d9%2584%25d9%258a%25d9%2588%25d9%2586-%25d8%25a8%25d8%25a7%25d9%2588%25d9%2586%25d8%25af-%25d9%2585%25d9%2586%25d9%258a%25d9%2588-%25d9%2585%25d8%25b5%25d8%25b1-s3-eps6%2F&tfd=5986 type=Fetch init=script status=204 target=page https://myseed.sbs/%d8%a8%d8%b1%d9%86%d8%a7%d9%85%d8%ac-%d9%85%d9%84%d9%8a%d9%88%d9%86-%d8%a8%d8%a7%d9%88%d9%86%d8%af-%d9%85%d9%86%d9%8a%d9%88-%d9%85%d8%b5%d8%b1-s3-eps6/ from=-
+PROOF trace-hdr series-ours #1 referer=https://myseed.sbs/ | origin=https://myseed.sbs | sec-fetch-dest=empty | sec-fetch-mode=no-cors | sec-fetch-site=cross-site | accept=*/*
+PROOF trace series-ours total=1
+PROOF trace series-ours file=D:\a\_temp\runs-53247301604\run-1\trace-series-ours.json
+PROOF trace-diff series-press missing=site:False ours:True
+PROOF gate trail=gate step=1 start=pressed count=10
+PROOF gate trail=gate step=1 btn=ready href=https://myseed.sbs/category/dl/?r=312419753&as_dc1c971cacb7=1 count=0
+PROOF gate trail=gate step=1 btn=pressed href=https://myseed.sbs/category/dl/?r=312419753&as_dc1c971cacb7=1
+PROOF gate trail=gate step=2 start=pressed count=10
+PROOF gate trail=gate step=2 btn=ready href=https://cdnfdcp2505.myseed.cfd/d/cqqyoavtfsrnuwfuyj6jb3vsw6rmgep64vicysfblmzuhajmlhniwmthemp27v5nwksy5mbe/[myseed].Adam.And.Eve.2026.480p.AMZN.WEB.mp4 count=0
+PROOF gate trail=gate step=2 btn=pressed href=https://cdnfdcp2505.myseed.cfd/d/cqqyoavtfsrnuwfuyj6jb3vsw6rmgep64vicysfblmzuhajmlhniwmthemp27v5nwksy5mbe/[myseed].Adam.And.Eve.2026.480p.AMZN.WEB.mp4
+PROOF result domain=yes mark=yes qualities=yes resolved=no download=no kept-after-close=no
+PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=no kept-after-close=no two-at-once=no card=yes tabs-restored=no page-proof=no
+PROOF info download=no kept-after-close=no
+PROOF info series download=no kept-after-close=no
+PROOF info page-kept=no film=no series=no
+PROOF info kept-after-close=no page-kept=no series-download=no series-kept=no
+PROOF result page-guard=not-measured
+PROOF result chain-film hop=yes
+PROOF result referer-maintab referer=yes
+PROOF result no-download card=no tab=no wire=no
+PROOF: FAIL - see the lines above for which fact did not hold
