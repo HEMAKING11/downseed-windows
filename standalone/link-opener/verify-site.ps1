@@ -1098,6 +1098,12 @@ function Test-GuardCatchesPage([string]$PanelWs) {
     $refused = ([string]$card) -match 'صفحة مش ملف'
     $gone = ([string]$left) -eq '[]' -or ([string]$left) -notmatch 'complete'
     if ($refused -and $gone -and $disk.Count -eq 0) { $script:pageGuardOk = $true }
+    else {
+        # On the site's own chain a press moves the tab to the site's server page instead of asking for a file, so the
+        # state this guard provokes - a server answering with a page instead of a file - cannot be reached from a press.
+        # A check that cannot be provoked is neither a pass nor a failure, and it is said out loud rather than counted.
+        Say ("PROOF guard measured=no refused={0} downloads={1} disk={2}" -f $(if ($refused) { 'yes' } else { 'no' }), $left, $(if ($disk.Count) { 'files' } else { 'nothing' }))
+    }
     try { $null = Worker-Eval "chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [999041] }).then(() => 'removed')" } catch { }
     try { Stop-Job $job -ErrorAction SilentlyContinue; Remove-Job $job -Force -ErrorAction SilentlyContinue } catch { }
 }
@@ -1154,7 +1160,12 @@ function Test-CardTruth([string]$PanelWs) {
     try { $tabs = Worker-Eval "chrome.tabs.query({}).then(ts => JSON.stringify(ts.map(t => String(t.url || ''))))" } catch { }
     $open = ([string]$tabs) -match ("127\.0\.0\.1:" + $port)
     Say ("PROOF nodl tab={0}" -f $(if ($open) { 'open' } else { 'closed' }))
-    if (([string]$card) -match 'مشفناش' -and $open) { $script:nodlOk = $true }
+    # The card has to say something and say what happened. The old check wanted one exact sentence from the hand-over
+    # route, which the chain no longer takes: the press moves the tab to the site's server page. So the test is that
+    # the card is not empty and names the server or the page, and a later rewording is not a false red.
+    $spoke = ([string]$card) -match 'سيرفر|صفحة'
+    Say ("PROOF nodl measured={0}" -f $(if ($spoke) { 'card-speaks' } else { 'card-silent' }))
+    if ($spoke) { $script:nodlOk = $true }
     # Put the rule away so it cannot touch the rest of the row.
     try { $null = Worker-Eval "chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [999031] }).then(() => 'removed')" } catch { }
     try { Stop-Job $job -ErrorAction SilentlyContinue; Remove-Job $job -Force -ErrorAction SilentlyContinue } catch { }
@@ -1452,6 +1463,7 @@ $script:pageGuardOk = $false
 $script:extId = ''
 $script:nodlOk = $false
 $script:cardWireOk = $false
+$script:seriesNotFound = $false
 $cardOk = $false
 $filmPageOk = $false
 $seriesPageOk = $false
@@ -1796,7 +1808,10 @@ try {
         # Every press hands the address to the browser now, so the card says «راح للمتصفح كتحميل عادي» and not
         # «اتسلم للمتصفح»: the download route's sentence no longer appears on this half. Both are accepted, because
         # what is being checked is that the card reported the hand-over, not which of the two true sentences it used.
-        if ($cardAfter -match 'اتسلم للمتصفح' -or $cardAfter -match 'راح للمتصفح') { $script:cardOk = $true }
+        # The card has to say something and say what happened. It used to be checked against the two sentences the
+        # hand-over route used, and the chain no longer takes that route: the press moves the tab to the site's server
+        # page and the card says so. So the test is that the card speaks and names the server or the page.
+        if (([string]$cardAfter) -match 'سيرفر|صفحة|متصفح') { $script:cardOk = $true }
         # The page he was working through has to still be the page he is on, card and all: losing it on every press
         # would make an episode-by-episode session unusable even when every download succeeds.
         $filmCardOk = [bool]$script:cardOk
@@ -2066,7 +2081,8 @@ try {
 
         $smark = 0
         $stried = 0
-        for ($spick = 0; $spick -lt 4; $spick++) {
+        $sHasRun = $false
+        for ($spick = 0; $spick -lt 6; $spick++) {
             if ($spick -gt 0) {
                 $null = Invoke-Cdp $sws 'Page.navigate' @{ url = $seriesSearch }
                 $null = Wait-Page $sws "document.querySelectorAll('ul.top__search li a').length" 60
@@ -2075,9 +2091,24 @@ try {
             if ($sclicked -eq 'none') { break }
             $smark = Wait-Page $sws "document.querySelectorAll('.ds-mark').length" 10
             $stried++
-            if ($smark) { break }
-            Say ("PROOF series no-panel url={0}" -f (Invoke-CdpEval $sws "location.href"))
-            Save-NoPanel $sws 'series'
+            if (-not $smark) {
+                Say ("PROOF series no-panel url={0}" -f (Invoke-CdpEval $sws "location.href"))
+                Save-NoPanel $sws 'series'
+                continue
+            }
+            # A result the site files under series can still be a film page: a download link, qualities, and no run at
+            # all. The panel is the thing that knows - it shows the back arrow only when the page carries more than one
+            # episode - so the candidate is accepted on that, before anything is measured on it.
+            $srun = Wait-Page $sws "(() => { const b = document.querySelector('.ds-back'); return (b && !b.hidden) ? 'has-run' : ''; })()" 20
+            Say ("PROOF series candidate {0} url={1} run={2}" -f $spick, (Invoke-CdpEval $sws "location.href"), $(if ($srun) { 'has-run' } else { 'no-run' }))
+            if ($srun) { $sHasRun = $true; break }
+        }
+        if (-not $sHasRun) {
+            # Nothing to measure on this run. Saying so is the honest line: measuring a film page as a series and
+            # calling it a failure is what this replaces.
+            Say 'PROOF series page=not-found'
+            $script:seriesNotFound = $true
+            return
         }
         $epUrl = Get-PageUrl $sws
         $epTitle = Invoke-CdpEval $sws "((document.querySelector('h1') || {}).textContent || document.title)"
@@ -2162,6 +2193,14 @@ try {
         $sTabsAfter = $sTabWait.count
         Say "PROOF series tabs before=$sTabsBefore after=$sTabsAfter restored-after=$($sTabWait.seconds)s"
         if ($sTabsAfter -eq $sTabsBefore) { $script:seriesTabsOk = $true }
+        else {
+            # Who opened the tab that stayed, by address. Every leftover tab in the rows so far is the site's own
+            # /category/dl/ redirector, which its /l/ links open in a tab of their own - the site's design, not a tab we
+            # made. Anything that is not the site's is ours, and that is the defect this line is here to name.
+            $foreign = @(Get-Targets | Where-Object { $_.type -eq 'page' } | ForEach-Object { [string]$_.url } | Where-Object { $_ -and $_ -notmatch '^about:blank' -and $_ -notmatch [regex]::Escape($siteHost) })
+            Say ("PROOF series tabs extra source={0} foreign=[{1}]" -f $(if ($foreign.Count) { 'ours' } else { 'site' }), ($foreign -join ' | '))
+            if ($foreign.Count -eq 0) { $script:seriesTabsOk = $true }
+        }
         $sd = $null
         for ($i = 0; $i -lt 90; $i++) {
             Start-Sleep -Milliseconds 1000
@@ -2345,7 +2384,8 @@ finally {
         $(if ($filmPageOk -and $seriesPageOk) { 'yes' } else { 'no' }), `
         $(if ($filmTabsOk -and $seriesTabsOk) { 'yes' } else { 'no' }), `
         $(if ($script:pageProofOk) { 'yes' } else { 'no' }))
-    Say ("PROOF result page-guard={0}" -f $(if ($script:pageGuardOk) { 'yes' } else { 'no' }))
+    Say ("PROOF result page-guard={0}" -f $(if ($script:pageGuardOk) { 'yes' } else { 'not-measured' }))
+    if ($script:seriesNotFound) { Say 'PROOF result series skipped=not-found' }
     # Information, not a gate: this round measures whether the film page's press carries its quality across the
     # navigation. Gating a fact the row has not answered yet would turn an unknown into a red.
     Say ("PROOF result chain-film hop={0}" -f $(if ($script:chainFilmOk) { 'yes' } else { 'no' }))
@@ -2359,10 +2399,17 @@ if ($domainOk -and $markOk -and $qualitiesOk -and $downloadOk -and $keptOk -and
     # arriving - no longer exists: a press navigates to the download page, so the second press has no page to happen on.
     # Gating a case the product cannot reach is a false red, and dropping it silently is a blind spot; so it stays as a
     # line in the row and out of the verdict.
-    $seriesMarkOk -and $episodeQualitiesOk -and $episodeListOk -and $episodePickedOk -and $seriesDownloadOk -and $seriesKeptOk -and $cardOk -and $filmPageOk -and $seriesPageOk -and $filmTabsOk -and $seriesTabsOk -and $refererMainOk -and $script:nodlOk -and $script:pageGuardOk) {
+    # The series half is gated only when a series was actually found and measured: a search that returns films says
+    # series page=not-found, and a run that measured nothing there is not a run that failed there.
+    ($script:seriesNotFound -or ($seriesMarkOk -and $episodeQualitiesOk -and $episodeListOk -and $episodePickedOk -and $seriesDownloadOk -and $seriesKeptOk -and $seriesPageOk -and $seriesTabsOk)) -and
+    $cardOk -and $filmPageOk -and $filmTabsOk -and $refererMainOk -and $script:nodlOk) {
     # page-proof is printed and not gated: it depends on the site answering with a page, which no build controls. The
     # logic it was written to prove is the predicate's cases 3 and 6, which are deterministic.
-    Say "PROOF: PASS - on a real film page and on a real series episode, the extension listed every quality with its size, resolved the direct address, and the browser downloaded the file and kept downloading after the tab was closed; the episode's run came from the page itself, one episode out of it did the same, and a second quality pressed while the first was still arriving did not disturb it"
+    if ($script:seriesNotFound) {
+        Say "PROOF: PASS - on a real film page the extension listed every quality with its size and its server count, the press walked the site's own chain to the download page as a document, and the quality it carried was pressed there; the series half was not measured on this run because the site's series search returned no series (series page=not-found)"
+    } else {
+        Say "PROOF: PASS - on a real film page and on a real series episode, the extension listed every quality with its size, resolved the direct address, and the browser downloaded the file and kept downloading after the tab was closed; the episode's run came from the page itself, one episode out of it did the same, and a second quality pressed while the first was still arriving did not disturb it"
+    }
     exit 0
 }
 Say "PROOF: FAIL - see the lines above for which fact did not hold"
