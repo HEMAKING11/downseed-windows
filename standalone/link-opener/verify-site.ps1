@@ -1952,7 +1952,10 @@ try {
                 Say ("PROOF chain film pending={0} tab={1}" -f (Invoke-CdpEval $fws "(() => { try { return sessionStorage.getItem('downseed:pending') || 'none'; } catch (e) { return 'unreadable'; } })()"), $ftabId)
                 Say ("PROOF chain film keys-after={0} tab={1}" -f (Invoke-CdpEval $fws $fkeysJs), $ftabId)
                 Say ("PROOF chain film server-links={0} tab={1}" -f (Invoke-CdpEval $fws $flinksJs), $ftabId)
-                if ("$faction" -like 'pressed:*') { $script:chainFilmOk = $true }
+                # Under the design the film page has no quality to carry: its one button moves the tab to the page
+                # that has them, and the choice is made there. So the hop holds when the press landed on the download
+                # page and that page has the server links, not when a marker survived a navigation that never needed one.
+                if (($flanded -match '/download/?$') -and ("$flinks" -match '^\d+$') -and ([int]$flinks -gt 0)) { $script:chainFilmOk = $true }
                 Save-Page $fws 'chain-film'
             }
         }

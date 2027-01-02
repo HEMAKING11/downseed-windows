@@ -51,33 +51,28 @@
   const norm = (s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
 
   // The quality's own box on the download page, and inside it the server the site marks as its direct one.
+  // The quality the person pressed, found by the name he saw. Both sides are normalised the same way, with the
+  // "تحميل " the site puts in front of every one of them removed from both, and then compared whole: nothing here is
+  // matched by containment, because «تحميل» contains no quality and «1080p» is not «720p». A press that lands on a
+  // quality he did not choose spends a one-use link and a 600 MB download on his line, so no match means no press.
   function qualityBox(label) {
-    const boxes = [...document.querySelectorAll("[data-quality]")];
-    const want = norm(label).replace("تحميل ", "");
-    let loose = null;
-    for (const b of boxes) {
-      const got = norm(b.getAttribute("data-quality"));
-      if (got && (got === want || want.includes(got) || got.includes(want))) return b;
-      if (!loose && got && want && (got.split(" ")[0] === want.split(" ")[0])) loose = b;
-    }
-    return loose;
-  }
-
-  // The quality's server link, and if the page does not group its links the way it used to, the first link whose
-  // surrounding text names that quality. The site rearranges this page; the label on the link is the thing that lasts.
-  function serverLinkFor(label) {
-    const direct = serverLink(qualityBox(label));
-    if (direct) return direct;
-    const want = norm(label).replace("تحميل ", "");
+    const name = (s) => norm(s).replace(/^تحميل\s+/, "");
+    const want = name(label);
     if (!want) return null;
-    for (const a of document.querySelectorAll('a[href*="/l/"]')) {
-      let el = a;
-      for (let depth = 0; el && depth < 6; depth++) {
-        if (norm(el.textContent).includes(want)) return a;
-        el = el.parentElement;
-      }
+    for (const b of document.querySelectorAll("[data-quality]")) {
+      const head = b.querySelector(".as-download-quality-head h3");
+      const attr = name(b.getAttribute("data-quality") || "");
+      const shown = name(head ? head.textContent : "");
+      if (attr === want || shown === want) return b;
     }
     return null;
+  }
+
+  // The chosen quality's own server link, and only that quality's. The old version of this fell back to the first
+  // link whose surrounding text contained the name, which for a short name is the first link on the page - the wrong
+  // quality, pressed without the person asking for it. No box for that name means no link, and the card says so.
+  function serverLinkFor(label) {
+    return serverLink(qualityBox(label));
   }
 
   function serverLink(box) {
@@ -516,7 +511,7 @@
         const row = document.createElement("div");
         row.className = "ds-row";
         row.innerHTML = `
-          <div class="ds-q"><b>تحميل</b><span>صفحة التحميل</span></div>
+          <div class="ds-q"><b>التحميل</b><span>صفحة التحميل</span></div>
           <button type="button" class="ds-go ds-primary">افتح</button>
           <div class="ds-bar"><i></i></div>
           <p class="ds-state"></p>`;
