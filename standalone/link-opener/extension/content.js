@@ -107,6 +107,20 @@
     } catch { }
   }
 
+  // The press that brought this page up is said on the row it continued, not only in a floating note: the row is what
+  // the person is looking at, and a row left blank under a press that did happen reads as nothing having happened. The
+  // text lives here because the rows can be drawn after followPending() has already run.
+  let followed = { q: "", text: "" };
+  function showFollowed() {
+    if (!followed.q) return;
+    for (const row of document.querySelectorAll(".ds-row")) {
+      const q = row.querySelector(".ds-q b");
+      if (!q || norm(q.textContent) !== norm(followed.q)) continue;
+      const st = row.querySelector(".ds-state");
+      if (st && !st.textContent) st.textContent = followed.text;
+    }
+  }
+
   // On the download page, follow the press that brought us here: press the quality's own direct server link, once.
   function followPending() {
     // What this script decided on this page, on the document itself, so a proof can read it instead of guessing from
@@ -127,12 +141,19 @@
     dropMark(PENDING);
     const box = qualityBox(p.q);
     const link = serverLink(box);
+    // Which branch this page took, in the trail the proof already reads: a panel left blank after a press and a press
+    // that never reached this page are two different faults, and this is the line that tells them apart.
+    gateSay("follow " + (link ? "pressed:" : "no-link-for:") + String(p.q || "") + " rows=" + document.querySelectorAll(".ds-row").length);
     if (!link) {
       said("no-link-for:" + String(p.q || ""));
+      followed = { q: String(p.q || ""), text: "الجودة اللي اخترتها مش على صفحة التحميل. مفيش حاجة اتعملت." };
+      showFollowed();
       note("الجودة اللي اخترتها مش على صفحة التحميل. مفيش حاجة اتعملت.", location.href);
       return true;
     }
     said("pressed:" + String(p.q || ""));
+    followed = { q: String(p.q || ""), text: "رايحين سيرفر الموقع…" };
+    showFollowed();
     writeHop({ at: Date.now(), q: p.q, from: location.href });
     note("رايحين سيرفر الموقع…", link.href);
     link.click();
@@ -792,6 +813,7 @@
       body.appendChild(row);
     }
     placePanel();
+    showFollowed();
   }
 
   async function render() {
