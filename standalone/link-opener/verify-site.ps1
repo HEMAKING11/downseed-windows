@@ -410,21 +410,34 @@ function Probe-Site([string]$ws, [string]$label, [string]$filmUrl) {
     $btnJs = @'
 (() => { const b = document.querySelector('#btn'); if (!b) return 'none'; const st = getComputedStyle(b); return (st.display !== 'none' && b.offsetParent !== null) ? ('ready ' + (b.href || '')) : 'hidden'; })()
 '@
-    $started = Invoke-CdpEval $ws "(() => { const b = document.querySelector('#start'); if (!b) return 'no-start'; b.click(); return 'started'; })()"
-    Say ("PROOF env {0} start={1} count-at-press={2}" -f $label, $started, (Invoke-CdpEval $ws $cntJs))
-    $ready = ''
-    for ($i = 0; $i -lt 50; $i++) {
-        Start-Sleep -Milliseconds 500
-        $ready = Invoke-CdpEval $ws $btnJs
-        if ("$ready" -like 'ready*') { break }
-    }
-    Say ("PROOF env {0} btn={1}" -f $label, $ready)
-    if ("$ready" -like 'ready*') {
+    # Both gates, the way the product walks them: press, wait for the page's own final link, press it, and if that lands
+    # on the second gate do the same once more. One gate only would answer half the question.
+    for ($g = 1; $g -le 2; $g++) {
+        if ((Get-PageUrl $ws) -notmatch '/category/dl/') { break }
+        $started = Invoke-CdpEval $ws "(() => { const b = document.querySelector('#start'); if (!b) return 'no-start'; b.click(); return 'started'; })()"
+        Say ("PROOF env {0} gate{1} start={2} count-at-press={3}" -f $label, $g, $started, (Invoke-CdpEval $ws $cntJs))
+        if ("$started" -ne 'started') { break }
+        $ready = ''
+        for ($i = 0; $i -lt 50; $i++) {
+            Start-Sleep -Milliseconds 500
+            $ready = Invoke-CdpEval $ws $btnJs
+            if ("$ready" -like 'ready*') { break }
+        }
+        Say ("PROOF env {0} gate{1} btn={2}" -f $label, $g, $ready)
+        if ("$ready" -notlike 'ready*') { break }
         $null = Invoke-CdpEval $ws "(() => { const b = document.querySelector('#btn'); if (b) b.click(); return 'pressed'; })()"
         Start-Sleep -Seconds 6
-        Say ("PROOF env {0} after-btn={1}" -f $label, (Get-PageUrl $ws))
+        Say ("PROOF env {0} gate{1} after={2}" -f $label, $g, (Get-PageUrl $ws))
     }
-    Start-Sleep -Seconds 3
+    # What the page is showing at the end: a file that was saved, a video the browser is playing in the tab, or nothing.
+    $shapeJs = @'
+(() => {
+  const v = document.querySelector('video');
+  return 'video=' + (v ? 'yes' : 'no') + ' ct=' + String(document.contentType || '') + ' text=' + String(((document.body && document.body.innerText) || '').replace(/\s+/g, ' ').trim()).slice(0, 120);
+})()
+'@
+    Say ("PROOF env {0} end={1} page={2}" -f $label, (Invoke-CdpEval $ws $shapeJs), (Get-PageUrl $ws))
+    Start-Sleep -Seconds 4
     $files = @(WatchedFiles -Recurse | Where-Object { $_.Length -gt 0 } | ForEach-Object { "$($_.Name):$($_.Length)" })
     Say ("PROOF env {0} disk=[{1}]" -f $label, ($files -join ', '))
 }
