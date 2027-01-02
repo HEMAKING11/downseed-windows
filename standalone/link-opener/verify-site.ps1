@@ -2073,7 +2073,10 @@ try {
             if ($first.filename -and [long]$first.bytesReceived -gt 0) { break }
             Start-Sleep -Milliseconds 500
             $again = $null
-            try { $again = Worker-Eval "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
+            # The item that was picked stays the item that is measured. This line used to re-read the newest download
+            # instead, and the newest download at that moment was a probe the harness itself had started a second
+            # later: the row then judged the probe's 707 bytes while the site's file was already complete on disk.
+            try { $again = Worker-Eval ("chrome.downloads.search({id: " + [int]$first.id + "}).then(d => JSON.stringify((d && d[0]) || null))") } catch { }
             if ($again -and $again -ne 'null') { $again = $again | ConvertFrom-Json; if ($again) { $first = $again } }
         }
         $script:filmDownloadId = $first.id
