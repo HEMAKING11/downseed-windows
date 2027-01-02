@@ -1660,6 +1660,12 @@ try {
             # What the extension itself did on that page, read from the page - not inferred from where the tab ended.
             Say ("PROOF chain action={0} tab={1}" -f (Invoke-CdpEval $ws "(() => { try { return document.documentElement.dataset.downseed || 'none'; } catch (e) { return 'unreadable'; } })()"), $tabId)
             Say ("PROOF chain pending={0} tab={1}" -f (Invoke-CdpEval $ws "(() => { try { return sessionStorage.getItem('downseed:pending') || 'none'; } catch (e) { return 'unreadable'; } })()"), $tabId)
+            # The whole of the page's storage, not only the one key: a marker under another name and a marker that
+            # never arrived print the same value, and the key list is the only thing that tells them apart.
+            $keysJs = @'
+(() => { try { return Object.keys(sessionStorage).join(',') || 'empty'; } catch (e) { return 'unreadable'; } })()
+'@
+            Say ("PROOF chain pending-keys={0} tab={1}" -f (Invoke-CdpEval $ws $keysJs), $tabId)
             # No backslash before the quote: PowerShell does not treat \" as an escape inside a double-quoted string,
             # it passes the backslash through, the selector becomes invalid, the evaluate throws and the line reads
             # empty - which is indistinguishable from "the page has no links".
@@ -1889,6 +1895,56 @@ try {
         foreach ($f in $files) { Say ("PROOF disk file={0} bytes={1}" -f $f.Name, $f.Length) }
         if ($files.Count -gt 0 -and $files[0].Length -gt $bytesA) { $grown = $true }
         if ($grown -and $alive) { $script:keptOk = $true }
+    }
+
+    # -----------------------------------------------------------------------------------------------------------
+    # --- the film page's own press: does the quality it carries reach the download page? --------------------------
+    # chain-landed above reads the page the site's own download link had already taken the tab to, so the press a
+    # person makes - the one that starts on the film page - is never exercised there and its marker is never written.
+    # This phase makes that press in a tab of its own and reads the page it lands on: what the content script says it
+    # did, the whole of that page's storage, and how many server links it found. A marker that never arrived, a marker
+    # under another name, a site that cleared the storage and a script that never ran are four different lines here.
+    Phase 'chain-film' {
+        $fws = $null
+        $ftabId = 'none'
+        $fnew = $null
+        try { $fnew = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/new?about:blank" -Method Put -TimeoutSec 8 } catch { $fnew = $null }
+        if ($fnew -and $fnew.webSocketDebuggerUrl) { $fws = $fnew.webSocketDebuggerUrl; $ftabId = $fnew.id }
+        elseif ($fnew -and $fnew.id) { $fws = "ws://127.0.0.1:$Port/devtools/page/$($fnew.id)"; $ftabId = $fnew.id }
+        if (-not $fws) { foreach ($t in (Get-Targets)) { if ($t.type -eq 'page') { $fws = $t.webSocketDebuggerUrl; $ftabId = $t.id; break } } }
+        if (-not $fws) { Say 'PROOF chain film=no-tab' }
+        else {
+            $null = Invoke-Cdp $fws 'Page.navigate' @{ url = $pageUrl }
+            $frows = Wait-Page $fws "document.querySelectorAll('.ds-row').length" 90
+            Say ("PROOF chain film rows={0} tab={1}" -f $frows, $ftabId)
+            if (-not $frows) { Say 'PROOF chain film=no-panel' }
+            else {
+                $fkeysJs = @'
+(() => { try { return Object.keys(sessionStorage).join(',') || 'empty'; } catch (e) { return 'unreadable'; } })()
+'@
+                $flinksJs = @'
+(() => { try { return String(document.querySelectorAll('a[href*="/l/"]').length); } catch (e) { return 'error:' + e.message; } })()
+'@
+                Say ("PROOF chain film keys-before={0} tab={1}" -f (Invoke-CdpEval $fws $fkeysJs), $ftabId)
+                $fpress = Invoke-CdpEval $fws "(() => { const rows = [...document.querySelectorAll('.ds-row')]; if (!rows.length) return 'no-rows'; const r = rows[rows.length - 1]; const b = r.querySelector('.ds-go'); if (!b) return 'no-button'; b.click(); return 'pressed ' + ((r.querySelector('.ds-q b') || {}).textContent || ''); })()"
+                Say ("PROOF chain film press={0}" -f $fpress)
+                $flanded = ''
+                for ($i = 0; $i -lt 60; $i++) {
+                    Start-Sleep -Milliseconds 500
+                    $flanded = Get-PageUrl $fws
+                    if ($flanded -match '/download/?$') { break }
+                }
+                Say ("PROOF chain film landed={0} tab={1}" -f $flanded, $ftabId)
+                Start-Sleep -Seconds 2
+                $faction = Invoke-CdpEval $fws "(() => { try { return document.documentElement.dataset.downseed || 'none'; } catch (e) { return 'unreadable'; } })()"
+                Say ("PROOF chain film action={0} tab={1}" -f $faction, $ftabId)
+                Say ("PROOF chain film pending={0} tab={1}" -f (Invoke-CdpEval $fws "(() => { try { return sessionStorage.getItem('downseed:pending') || 'none'; } catch (e) { return 'unreadable'; } })()"), $ftabId)
+                Say ("PROOF chain film keys-after={0} tab={1}" -f (Invoke-CdpEval $fws $fkeysJs), $ftabId)
+                Say ("PROOF chain film server-links={0} tab={1}" -f (Invoke-CdpEval $fws $flinksJs), $ftabId)
+                if ("$faction" -like 'pressed:*') { $script:chainFilmOk = $true }
+                Save-Page $fws 'chain-film'
+            }
+        }
     }
 
     # -----------------------------------------------------------------------------------------------------------
@@ -2264,6 +2320,9 @@ finally {
         $(if ($filmTabsOk -and $seriesTabsOk) { 'yes' } else { 'no' }), `
         $(if ($script:pageProofOk) { 'yes' } else { 'no' }))
     Say ("PROOF result page-guard={0}" -f $(if ($script:pageGuardOk) { 'yes' } else { 'no' }))
+    # Information, not a gate: this round measures whether the film page's press carries its quality across the
+    # navigation. Gating a fact the row has not answered yet would turn an unknown into a red.
+    Say ("PROOF result chain-film hop={0}" -f $(if ($script:chainFilmOk) { 'yes' } else { 'no' }))
     Say ("PROOF result referer-maintab referer={0}" -f $(if ($refererMainOk) { 'yes' } else { 'no' }))
     Say ("PROOF result no-download card={0} tab={1} wire={2}" -f $(if ($script:nodlOk) { 'yes' } else { 'no' }), $(if ($script:nodlOk) { 'open' } else { 'no' }), $(if ($script:cardWireOk) { 'yes' } else { 'no' }))
     if ($browser -and -not $browser.HasExited) { try { $browser.Kill() } catch { } }

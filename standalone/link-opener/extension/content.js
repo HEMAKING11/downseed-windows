@@ -109,7 +109,15 @@
     // the address the tab ended on. No behaviour depends on it.
     const said = (v) => { try { document.documentElement.dataset.downseed = v; } catch { } };
     const p = readMark(PENDING);
-    if (!p) return false;
+    if (!p) {
+      // A silent return here made two different things read the same in a row: the marker never arriving, and this
+      // script never running. What the page's storage actually holds is said instead, so a marker under another name
+      // and a site that cleared the storage can each be told apart from a write that never happened.
+      let keys = "unreadable";
+      try { keys = Object.keys(sessionStorage).join(",") || "empty"; } catch { }
+      said("no-pending keys=" + keys);
+      return false;
+    }
     if (!fresh(p, 180000)) { said("pending-stale"); dropMark(PENDING); return false; }
     if (!onDownloadPage()) { said("not-a-download-page"); return false; }
     dropMark(PENDING);
@@ -660,6 +668,9 @@
         if (dl) {
           button.disabled = true;
           setState(state, "رايحين صفحة التحميل…");
+          // The order of these two lines is the whole mechanism: the marker is written first, in this same tick, with
+          // no await between the write and the navigation. A write placed after location.href never runs at all, and a
+          // write behind an await runs after the new page has already loaded and read for the marker.
           writeMark(PENDING, { at: Date.now(), q: q.title });
           location.href = dl;
           return;
