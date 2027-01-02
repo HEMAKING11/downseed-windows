@@ -1951,7 +1951,10 @@ try {
                 Say ("PROOF chain film action={0} tab={1}" -f $faction, $ftabId)
                 Say ("PROOF chain film pending={0} tab={1}" -f (Invoke-CdpEval $fws "(() => { try { return sessionStorage.getItem('downseed:pending') || 'none'; } catch (e) { return 'unreadable'; } })()"), $ftabId)
                 Say ("PROOF chain film keys-after={0} tab={1}" -f (Invoke-CdpEval $fws $fkeysJs), $ftabId)
-                Say ("PROOF chain film server-links={0} tab={1}" -f (Invoke-CdpEval $fws $flinksJs), $ftabId)
+                # Assigned, not read inline: the line below decides the hop from this value, and a value that only
+                # ever existed inside a Say call left the hop reading "no" on a row where everything had held.
+                $flinks = Invoke-CdpEval $fws $flinksJs
+                Say ("PROOF chain film server-links={0} tab={1}" -f $flinks, $ftabId)
                 # Under the design the film page has no quality to carry: its one button moves the tab to the page
                 # that has them, and the choice is made there. So the hop holds when the press landed on the download
                 # page and that page has the server links, not when a marker survived a navigation that never needed one.
