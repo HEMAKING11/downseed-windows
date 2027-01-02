@@ -198,6 +198,9 @@
     return readQualities(new DOMParser().parseFromString(await page.text(), "text/html"));
   }
 
+  // The qualities on a film page live on its download page, and that page is read as a page: one same-origin GET for
+  // its HTML, parsed and thrown away. No request for a file is made here and no server address is resolved - the press
+  // still walks the site's own chain, and the quality he chose travels to the download page as a name.
   async function loadQualities() {
     if (onDownloadPage()) return readQualities(document);
     const href = downloadHref();
@@ -491,6 +494,28 @@
     placePanel();
   }
 
+  // The fallback panel, used only when the download page could not be read: one button, one destination - the same
+  // place the site's own download button goes. A single honest step beats a panel that says it found nothing.
+  function oneButton(dl) {
+    const body = panel.querySelector(".ds-body");
+    body.innerHTML = `<p class="ds-note">الجودات على صفحة التحميل.</p>`;
+    const row = document.createElement("div");
+    row.className = "ds-row";
+    row.innerHTML = `
+      <div class="ds-q"><b>التحميل</b><span>صفحة التحميل</span></div>
+      <button type="button" class="ds-go ds-primary">افتح</button>
+      <div class="ds-bar"><i></i></div>
+      <p class="ds-state"></p>`;
+    const goBtn = row.querySelector(".ds-go");
+    const goState = row.querySelector(".ds-state");
+    goBtn.addEventListener("click", () => {
+      goState.textContent = "رايحين صفحة التحميل…";
+      location.href = dl;
+    });
+    body.appendChild(row);
+    placePanel();
+  }
+
   async function renderQualities(episodeHref) {
     level = "qualities";
     current = episodeHref || "";
@@ -502,30 +527,6 @@
       ? "الحلقة " + ep.n + " · التحميل المباشر"
       : "التحميل المباشر · Downseed";
     const body = panel.querySelector(".ds-body");
-    // No quality block on this page means the qualities live behind its download link. One button, one destination -
-    // the same place the site's own button goes - instead of a list fetched and rendered from another page.
-    if (!onDownloadPage()) {
-      const dl = downloadHref();
-      if (dl) {
-        body.innerHTML = `<p class="ds-note">الجودات على صفحة التحميل.</p>`;
-        const row = document.createElement("div");
-        row.className = "ds-row";
-        row.innerHTML = `
-          <div class="ds-q"><b>التحميل</b><span>صفحة التحميل</span></div>
-          <button type="button" class="ds-go ds-primary">افتح</button>
-          <div class="ds-bar"><i></i></div>
-          <p class="ds-state"></p>`;
-        const goBtn = row.querySelector(".ds-go");
-        const goState = row.querySelector(".ds-state");
-        goBtn.addEventListener("click", () => {
-          goState.textContent = "رايحين صفحة التحميل…";
-          location.href = dl;
-        });
-        body.appendChild(row);
-        placePanel();
-        return;
-      }
-    }
     body.innerHTML = `<p class="ds-note">بنجيب الجودات من الصفحة…</p>`;
     placePanel();
     let qualities = [];
@@ -533,6 +534,8 @@
     if (qualities.length === 0) {
       // A page in a run that carries no download of its own is a way in, not a dead end: show its episodes.
       if (episodes.length > 1) return renderEpisodes();
+      const dl = onDownloadPage() ? "" : downloadHref();
+      if (dl) { oneButton(dl); return; }
       body.innerHTML = `<p class="ds-note">مش لاقيين جودات على الصفحة دي.</p>`;
       placePanel();
       return;

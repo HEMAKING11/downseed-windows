@@ -1946,19 +1946,28 @@ try {
                     if ($flanded -match '/download/?$') { break }
                 }
                 Say ("PROOF chain film landed={0} tab={1}" -f $flanded, $ftabId)
-                Start-Sleep -Seconds 2
-                $faction = Invoke-CdpEval $fws "(() => { try { return document.documentElement.dataset.downseed || 'none'; } catch (e) { return 'unreadable'; } })()"
-                Say ("PROOF chain film action={0} tab={1}" -f $faction, $ftabId)
-                Say ("PROOF chain film pending={0} tab={1}" -f (Invoke-CdpEval $fws "(() => { try { return sessionStorage.getItem('downseed:pending') || 'none'; } catch (e) { return 'unreadable'; } })()"), $ftabId)
-                Say ("PROOF chain film keys-after={0} tab={1}" -f (Invoke-CdpEval $fws $fkeysJs), $ftabId)
-                # Assigned, not read inline: the line below decides the hop from this value, and a value that only
-                # ever existed inside a Say call left the hop reading "no" on a row where everything had held.
+                # Read on the page the press landed on, and before anything else: the marker is consumed by the content
+                # script's own press, and that press navigates again, so a value read late is a value read elsewhere.
                 $flinks = Invoke-CdpEval $fws $flinksJs
                 Say ("PROOF chain film server-links={0} tab={1}" -f $flinks, $ftabId)
-                # Under the design the film page has no quality to carry: its one button moves the tab to the page
-                # that has them, and the choice is made there. So the hop holds when the press landed on the download
-                # page and that page has the server links, not when a marker survived a navigation that never needed one.
-                if (($flanded -match '/download/?$') -and ("$flinks" -match '^\d+$') -and ([int]$flinks -gt 0)) { $script:chainFilmOk = $true }
+                $faction = 'none'
+                for ($i = 0; $i -lt 20; $i++) {
+                    Start-Sleep -Milliseconds 500
+                    $a = Invoke-CdpEval $fws "(() => { try { return document.documentElement.dataset.downseed || 'none'; } catch (e) { return 'unreadable'; } })()"
+                    if ("$a" -ne 'none') { $faction = $a; break }
+                    if ((Get-PageUrl $fws) -notmatch '/download/?$') { $faction = $a; break }
+                }
+                Say ("PROOF chain film action={0} tab={1}" -f $faction, $ftabId)
+                $fwhere = Get-PageUrl $fws
+                Say ("PROOF chain film where={0} tab={1}" -f $fwhere, $ftabId)
+                Say ("PROOF chain film pending={0} tab={1}" -f (Invoke-CdpEval $fws "(() => { try { return sessionStorage.getItem('downseed:pending') || 'none'; } catch (e) { return 'unreadable'; } })()"), $ftabId)
+                Say ("PROOF chain film keys-after={0} tab={1}" -f (Invoke-CdpEval $fws $fkeysJs), $ftabId)
+                # The hop holds when the press landed on the download page and the choice got there: either the panel
+                # pressed the chosen quality's own /l/ link (the tab leaves that page, or says so on the document), or
+                # the page was still the one carrying the links.
+                $fmoved = ($fwhere -notmatch '/download/?$')
+                $fhaslinks = ("$flinks".Trim() -match '^\d+$') -and ([int]("$flinks".Trim()) -gt 0)
+                if (($flanded -match '/download/?$') -and (("$faction" -like 'pressed:*') -or $fmoved -or $fhaslinks)) { $script:chainFilmOk = $true }
                 Save-Page $fws 'chain-film'
             }
         }
