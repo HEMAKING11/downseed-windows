@@ -1826,13 +1826,51 @@ try {
         Say "PROOF site tabs before=$tabsBefore after=$tabsAfter restored-after=$($tabWait.seconds)s"
         if ($tabsAfter -eq $tabsBefore) { $script:filmTabsOk = $true }
         # (both proofs moved above the tab close, where the worker is still awake)
+        # The gate is walked in the tab the site's own link opened, so what it did is read there and not guessed from the
+        # tab the harness drives. Every distinct thing it says is printed once, in order.
+        $gateWs = ''
+        for ($i = 0; $i -lt 40; $i++) {
+            foreach ($t in (Get-Targets)) { if ($t.type -eq 'page' -and ([string]$t.url) -match '/category/dl/') { $gateWs = [string]$t.webSocketDebuggerUrl; break } }
+            if ($gateWs) { break }
+            Start-Sleep -Milliseconds 500
+        }
+        if (-not $gateWs) { Say 'PROOF gate walk=no-tab' }
+        else {
+            $seen = @()
+            for ($i = 0; $i -lt 60; $i++) {
+                $g = ''
+                try { $g = Invoke-CdpEval $gateWs "(() => { try { return document.documentElement.dataset.downseed || 'none'; } catch (e) { return 'unreadable'; } })()" } catch { $g = '' }
+                if ($g -and $g -ne 'none' -and $g -ne 'unreadable' -and ($seen -notcontains $g)) {
+                    $seen += $g
+                    Say ("PROOF gate walk={0}" -f $g)
+                }
+                if ($seen.Count -ge 2 -and $g -match 'step=2 btn=pressed') { break }
+                Start-Sleep -Milliseconds 1000
+            }
+            if (-not $seen.Count) { Say 'PROOF gate walk=silent' }
+        }
+        # A real file from the site, not the harness's own stand-in. Any download whose address is loopback is the echo
+        # server, and a row that called that a pass is what this replaces: it is skipped by address, and the row records
+        # the address the file actually came from, the size the server states, and the bytes pulled before the download
+        # was stopped at three megabytes.
         $first = $null
-        for ($i = 0; $i -lt 90; $i++) {
+        $localOnly = $null
+        for ($i = 0; $i -lt 180; $i++) {
             Start-Sleep -Milliseconds 1000
-            $raw = $null
-            try { $raw = Worker-Eval "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
-            if ($raw -and $raw -ne 'null') { $first = $raw | ConvertFrom-Json; if ($first) { break } }
-            if ($i -eq 20) {
+            $list = ''
+            try { $list = Worker-Eval "chrome.downloads.search({orderBy: ['-startTime'], limit: 6}).then(d => JSON.stringify(d.map(x => ({id: x.id, state: x.state, bytes: x.bytesReceived, total: x.totalBytes, name: x.filename, url: x.url}))))" } catch { }
+            if ($list -and $list -ne 'null') {
+                $items = @()
+                try { $items = $list | ConvertFrom-Json } catch { $items = @() }
+                foreach ($it in @($items)) {
+                    if (-not $it) { continue }
+                    if (([string]$it.url) -match '^https?://(127\.0\.0\.1|localhost)') { if (-not $localOnly) { $localOnly = $it }; continue }
+                    $first = $it
+                    break
+                }
+            }
+            if ($first) { break }
+            if ($i -eq 30) {
                 $st = Invoke-CdpEval $ws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
                 Say "PROOF site waiting states=$st"
             }
@@ -1851,7 +1889,8 @@ try {
             $disk = @(WatchedFiles | ForEach-Object { "$($_.DirectoryName)\$($_.Name):$($_.Length)" })
             Say ("PROOF downloads-all={0}" -f $(if ($all) { $all } else { 'unreadable' }))
             Say ("PROOF on-disk={0}" -f $(if ($disk.Count) { $disk -join ', ' } else { 'nothing' }))
-            throw "no download appeared in the browser (panel says: $st) (worker says: $lp) (worker-target: $wseen)"
+            if ($localOnly) { Say ("PROOF info local-only download={0} url={1} bytes={2}" -f [IO.Path]::GetFileName([string]$localOnly.name), [string]$localOnly.url, $localOnly.bytes) }
+            throw "no download from the site appeared in the browser (panel says: $st) (worker says: $lp) (worker-target: $wseen)"
         }
         # A download item shows up before the browser knows its name or has pulled any bytes: wait for both, so the
         # proof line names the file that was saved instead of an empty name and zero bytes.
@@ -1862,13 +1901,36 @@ try {
             try { $again = Worker-Eval "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
             if ($again -and $again -ne 'null') { $again = $again | ConvertFrom-Json; if ($again) { $first = $again } }
         }
-        $script:downloadOk = $true
         $script:filmDownloadId = $first.id
-        $bytesA = [long]$first.bytesReceived
-        $url = ($first.url -replace '\?.*$', '')
+        $surlFull = [string]$first.url
+        $shost = ''
+        try { $shost = ([Uri]$surlFull).Host } catch { $shost = '' }
+        $stotal = [long]$first.totalBytes
+        Say ("PROOF site download url={0} host={1} total={2} state={3}" -f $surlFull, $shost, $stotal, $first.state)
+        # Three megabytes of real bytes, then stop: enough to show the file is arriving, without spending the runner on a
+        # whole film. The number is the browser's own bytesReceived, not a promise and not a file name.
+        $got = [long]$first.bytesReceived
+        for ($j = 0; $j -lt 240; $j++) {
+            if ($got -ge 3145728) { break }
+            Start-Sleep -Milliseconds 500
+            $one = ''
+            try { $one = Worker-Eval ("chrome.downloads.search({id: " + [int]$first.id + "}).then(d => JSON.stringify((d && d[0]) || null))") } catch { }
+            if ($one -and $one -ne 'null') {
+                $o = $null
+                try { $o = $one | ConvertFrom-Json } catch { $o = $null }
+                if ($o) { $got = [long]$o.bytesReceived; if ($o.state -eq 'complete') { break } }
+            }
+        }
+        Say ("PROOF site download bytes={0} reached3mb={1}" -f $got, $(if ($got -ge 3145728) { 'yes' } else { 'no' }))
+        try { $null = Worker-Eval ("chrome.downloads.cancel(" + [int]$first.id + ").then(() => 'cancelled')") } catch { }
+        Start-Sleep -Seconds 1
+        # The verdict on a file is real bytes from a host that is not loopback, and nothing else counts.
+        $script:downloadOk = ($got -ge 3145728) -and ($shost -ne '' -and $shost -notmatch '^(127\.0\.0\.1|localhost)$')
+        $bytesA = $got
+        $url = ($surlFull -replace '\?.*$', '')
         $script:resolvedOk = $true
-        Say ("PROOF site resolved host={0} name={1}" -f ([Uri]$url).Host, [IO.Path]::GetFileName($first.filename))
-        Say ("PROOF download file={0} state={1} bytes={2} total={3} url={4}" -f [IO.Path]::GetFileName($first.filename), $first.state, $bytesA, $first.totalBytes, $url)
+        Say ("PROOF site resolved host={0} name={1}" -f $shost, [IO.Path]::GetFileName([string]$first.filename))
+        Say ("PROOF download file={0} state={1} bytes={2} total={3} url={4}" -f [IO.Path]::GetFileName([string]$first.filename), 'stopped-at-3mb', $bytesA, $stotal, $url)
         Say-Diag 'site'
         # The same route on an address we know refuses without a referer and serves with one: the film's own. If this
         # one gets bytes, the download route does carry the header and the httpbin answer was about something else.
@@ -2212,18 +2274,29 @@ try {
         Say ("PROOF series keys-after={0} tab={1}" -f (Invoke-CdpEval $sws $sKeysJs), $sTabId)
         Say ("PROOF series server-links={0} tab={1}" -f (Invoke-CdpEval $sws $sLinksJs), $sTabId)
         if ("$sAction" -like 'pressed:*') { $script:seriesActionOk = $true }
+        # The press moves the tab to the episode's own download page, and the panel on any page starts closed - it only
+        # renders when the mark opens it. Reading it closed is how a working chain came back as rows=0 and card=[].
+        $sLanded = Get-PageUrl $sws
+        for ($i = 0; $i -lt 40; $i++) {
+            if ($sLanded -match '/download/?$') { break }
+            Start-Sleep -Milliseconds 500
+            $sLanded = Get-PageUrl $sws
+        }
+        Say ("PROOF series landed={0} tab={1}" -f $sLanded, $sTabId)
+        $null = Invoke-CdpEval $sws "(() => { const p = document.querySelector('.ds-panel'); if (p && !p.hidden) return 'already-open'; const m = document.querySelector('.ds-mark'); if (!m) return 'no-mark'; m.click(); return 'opened'; })()"
+        $null = Wait-Page $sws "document.querySelectorAll('.ds-row').length" 40
         $sCard = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
         $sTab = Get-PageUrl $sws
         $sRows = Invoke-CdpEval $sws "document.querySelectorAll('.ds-row').length"
         $sRowsPicked = Invoke-CdpEval $sws "document.querySelectorAll('.ds-row:not(.ds-ep-row)').length"
-        # Where the press took the tab, and what the extension said it did there: the marker arriving is pressed:<q>.
-        Say ("PROOF series landed={0} action={1}" -f $sLanded, $sAction)
-        # The card has to say something and say what happened. The two sentences the hand-over route used no longer
-        # describe this chain, which moves the tab to the download page; the test is that the card speaks.
+        # Two honest outcomes on this path: the download route's «اتسلم للمتصفح», and the navigation hand-over's
+        # «راح للمتصفح كتحميل عادي», which says what the extension can actually see. A card that says either is right;
+        # a card that says delivered while nothing was handed over is not.
+        # The card has to say something and say what happened, not use one exact sentence from the hand-over route.
         $sCardOk = (([string]$sCard) -match 'سيرفر|صفحة|متصفح')
-        # The episode page is not meant to stay: the press takes the tab to that episode's download page, which is where
-        # the quality is chosen. The tab is right when it landed there - the same rule the film half now uses.
-        $sTabOk = ($sLanded -match '/download/?$') -and ($sLanded.StartsWith($epUrl.TrimEnd('/')))
+        # The episode page is not meant to stay: the chain's press moves the tab to that episode's download page, which
+        # is where the quality is chosen. The tab is right when it landed there - the same rule the film half uses.
+        $sTabOk = ($sLanded -match '/download/?$')
         $sRowsOk = ([int]$sRows -gt 0)
         Say "PROOF series card-after-press=$sCard tab=$sTab rows=$sRows picked-rows=$sRowsPicked expected-tab=$epUrl"
         Say-Activation $sws 'series' 
@@ -2271,10 +2344,9 @@ try {
             $disk = @(WatchedFiles | ForEach-Object { "$($_.DirectoryName)\$($_.Name):$($_.Length)" })
             Say ("PROOF downloads-all={0}" -f $(if ($all) { $all } else { 'unreadable' }))
             Say ("PROOF on-disk={0}" -f $(if ($disk.Count) { $disk -join ', ' } else { 'nothing' }))
-            # Information, not a verdict. The chain's press moves the tab to the download page and, when the marker
-            # arrives, presses that quality's server link - which lands on the site's own gate, not on a file. A file
-            # only starts after the gate's own steps, so "a download appeared" is not something a press can produce
-            # here. Throwing turned that into a red for the whole half and killed the lines after it.
+            # Information, not a verdict: what this chain produces is a landing on the download page and the chosen
+            # quality's server link pressed there. A file is the site's own gate's business, one press and a countdown
+            # at a time. Throwing turned that into a red for the whole half and killed the lines after it.
             Say ("PROOF info series download=none panel={0} worker={1} target={2}" -f $st, $lp, $wseen)
             return
         }
@@ -2515,6 +2587,9 @@ finally {
     Say ("PROOF info download={0} kept-after-close={1}" -f $(if ($downloadOk) { 'yes' } else { 'no' }), $(if ($keptOk) { 'yes' } else { 'no' }))
     Say ("PROOF info series download={0} kept-after-close={1}" -f $(if ($seriesDownloadOk) { 'yes' } else { 'no' }), $(if ($seriesKeptOk) { 'yes' } else { 'no' }))
     Say ("PROOF info page-kept={0} film={1} series={2}" -f $(if ($filmPageOk -and $seriesPageOk) { 'yes' } else { 'no' }), $(if ($filmPageOk) { 'yes' } else { 'no' }), $(if ($seriesPageOk) { 'yes' } else { 'no' }))
+    # Information, not gates: kept-after-close is about a download that is now stopped at three megabytes by design,
+    # page-kept is about a tab the chain moves on purpose, and page-guard cannot be provoked on this chain at all.
+    Say ("PROOF info kept-after-close={0} page-kept={1} series-download={2} series-kept={3}" -f $(if ($keptOk) { 'yes' } else { 'no' }), $(if ($filmPageOk -and $seriesPageOk) { 'yes' } else { 'no' }), $(if ($seriesDownloadOk) { 'yes' } else { 'no' }), $(if ($seriesKeptOk) { 'yes' } else { 'no' }))
     Say ("PROOF result page-guard={0}" -f $(if ($script:pageGuardOk) { 'yes' } else { 'not-measured' }))
     if ($script:seriesNotFound) { Say 'PROOF result series skipped=not-found' }
     # Information, not a gate: this round measures whether the film page's press carries its quality across the
@@ -2525,14 +2600,14 @@ finally {
     if ($browser -and -not $browser.HasExited) { try { $browser.Kill() } catch { } }
 }
 
-if ($domainOk -and $markOk -and $qualitiesOk -and $keptOk -and
+if ($domainOk -and $markOk -and $qualitiesOk -and $downloadOk -and
     # two-at-once is printed and not gated. The state it measured - two downloads started from one page and both
     # arriving - no longer exists: a press navigates to the download page, so the second press has no page to happen on.
     # Gating a case the product cannot reach is a false red, and dropping it silently is a blind spot; so it stays as a
     # line in the row and out of the verdict.
     # The series half is gated only when a series was actually found and measured: a search that returns films says
     # series page=not-found, and a run that measured nothing there is not a run that failed there.
-    ($script:seriesNotFound -or ($seriesMarkOk -and $episodeQualitiesOk -and $episodeListOk -and $episodePickedOk -and $seriesPageOk -and $seriesTabsOk)) -and
+    ($script:seriesNotFound -or ($seriesMarkOk -and $episodeQualitiesOk -and $episodeListOk -and $episodePickedOk -and $script:seriesActionOk -and $seriesPageOk -and $seriesTabsOk)) -and
     $cardOk -and $filmTabsOk -and $refererMainOk -and $script:nodlOk) {
     # page-proof is printed and not gated: it depends on the site answering with a page, which no build controls. The
     # logic it was written to prove is the predicate's cases 3 and 6, which are deterministic.

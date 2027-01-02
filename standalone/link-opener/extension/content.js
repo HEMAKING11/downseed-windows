@@ -47,6 +47,13 @@
     writeMark(HOP, v);
   };
   const dropMark = (k) => { try { sessionStorage.removeItem(k); } catch { } };
+  // The gate is a different tab: a quality's /l/ link is target=_blank, so sessionStorage cannot carry the fact that the
+  // person started this chain from our panel. The extension's own store can, and it is what tells the gate page it may
+  // be walked. Nothing about the gate is guessed: the token in its own #btn href is never rebuilt.
+  const GATE = "downseed:gate";
+  const writeGate = (v) => {
+    try { if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) { chrome.storage.local.set({ "downseed:gate": v }); } } catch { }
+  };
   const fresh = (m, ms) => !!m && Date.now() - Number(m.at || 0) < ms;
   const norm = (s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
 
@@ -79,8 +86,10 @@
     if (!box) return null;
     const links = [...box.querySelectorAll('a[href*="/l/"]')];
     if (!links.length) return null;
-    const direct = links.find((a) => /المباشر/.test(a.textContent || ""));
-    return direct || links[0];
+    // The site marks its own direct server. The other links in the box go to frdl, usersdrive and nitroflare - other
+    // hosts, with their own pages and their own rules - and pressing one of those is not this product's business. No
+    // direct server in the box means no press, and the card says so.
+    return links.find((a) => /المباشر/.test(a.textContent || "")) || null;
   }
 
   // A small line of our own on a page that has no panel, so a step that ends without a file still says what happened.
@@ -648,17 +657,21 @@
         // else's - the fixture that proves the foreign path, a mirror - and it must keep the route it always had.
         const onSiteChainPage = !!document.querySelector('a[href*="/l/"]');
         if (onSiteChainPage) {
-          const link = serverLinkFor(q.title);
+          const box = qualityBox(q.title);
+          const link = serverLink(box);
           if (link) {
             button.disabled = true;
             setState(state, "رايحين سيرفر الموقع…");
             writeHop({ at: Date.now(), q: q.title, from: location.href });
+            // The link opens the site's gate in a new tab, and the gate is walked there. This marker is what tells that
+            // tab the chain was started on purpose, and how many of the gate's own steps have already been taken.
+            writeGate({ at: Date.now(), href: link.href, q: q.title, step: 0, last: "" });
             link.click();
             return;
           }
-          // On the site's download page with no link for that quality: say so and stop. Falling through to the old
-          // route here is what put a POST from the worker back into a chain that must be the site's.
-          setState(state, "الجودة دي مش على صفحة التحميل. مفيش حاجة اتعملت.");
+          // On the site's download page with nothing pressable for that quality: say so and stop. Falling through to
+          // the old route here is what put a POST from the worker back into a chain that must be the site's.
+          setState(state, box ? "الجودة دي مالهاش سيرفر مباشر. مفيش حاجة اتعملت." : "الجودة دي مش على صفحة التحميل. مفيش حاجة اتعملت.");
           return;
 
         }
@@ -838,6 +851,75 @@
     }).observe(document.body, { childList: true, subtree: true });
   }
 
+  // --- The site's own gate ----------------------------------------------------------------------------------------
+  // A quality's /l/ link lands on the site's download gate: two pages, each with its own «اضغط للتحميل» button, a
+  // ten-second countdown, and then the page's own final link. The file only exists at the end of that, so the chain is
+  // walked here with the page's own buttons and nothing else - no request is made, and the token in the final href is
+  // never rebuilt. Two steps is the whole gate: a third page is not pressed, and the same final link is never pressed
+  // twice, because the page it belongs to is the same page.
+
+  function waitForFinal(ms) {
+    return new Promise((resolve) => {
+      const started = Date.now();
+      const tick = () => {
+        const b = document.querySelector("#btn");
+        if (b) {
+          const st = getComputedStyle(b);
+          if (st.display !== "none" && st.visibility !== "hidden" && b.offsetParent !== null) { resolve(b); return; }
+        }
+        if (Date.now() - started > ms) { resolve(null); return; }
+        setTimeout(tick, 250);
+      };
+      tick();
+    });
+  }
+
+  // What is on the screen when the countdown did not produce a link. A row that says "timeout" and nothing else cannot
+  // be acted on; this says which part of the page was where.
+  function gateShape() {
+    const out = [];
+    const n = document.querySelector("#asCountdownNumber");
+    out.push("count=" + (n ? String(n.textContent || "").trim() || "empty" : "none"));
+    const s = document.querySelector("#start");
+    out.push("start=" + (s ? (s.disabled ? "disabled" : "enabled") : "none"));
+    const b = document.querySelector("#btn");
+    out.push("btn=" + (b ? "present" : "none"));
+    const t = (document.body ? document.body.innerText : "").replace(/\s+/g, " ").trim();
+    out.push("text=" + t.slice(0, 140));
+    return out.join(" ");
+  }
+
+  async function runGate() {
+    if (!/\/category\/dl\//.test(location.pathname)) return false;
+    if (!(typeof chrome !== "undefined" && chrome.storage && chrome.storage.local)) return false;
+    let m = null;
+    try { const got = await chrome.storage.local.get(GATE); m = got && got[GATE]; } catch { return false; }
+    if (!m) return false;
+    if (!fresh(m, 300000)) { try { chrome.storage.local.remove(GATE); } catch { } return false; }
+    const step = (Number(m.step) || 0) + 1;
+    if (step > 2) { gateSay("gate=done steps=" + (Number(m.step) || 0)); return true; }
+    // The gate draws its own button after the page settles, so it is waited for the same way the final link is - and
+    // "not there yet" is only said after that wait, with the page described.
+    let start = document.querySelector("#start");
+    for (let i = 0; i < 40 && !start; i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      start = document.querySelector("#start");
+    }
+    if (!start) { gateSay("gate step=" + step + " no-start " + gateShape()); return true; }
+    gateSay("gate step=" + step + " start=pressed");
+    start.click();
+    const btn = await waitForFinal(25000);
+    if (!btn) { gateSay("gate step=" + step + " btn=timeout " + gateShape()); return true; }
+    const href = btn.href || "";
+    if (href && href === String(m.last || "")) { gateSay("gate step=" + step + " btn=already-pressed"); return true; }
+    try { await chrome.storage.local.set({ "downseed:gate": { at: Date.now(), href: m.href || "", q: m.q || "", step: step, last: href } }); } catch { }
+    gateSay("gate step=" + step + " btn=pressed");
+    btn.click();
+    return true;
+  }
+
+  function gateSay(v) { try { document.documentElement.dataset.downseed = v; } catch { } }
+
   function boot() {
     // A press that took us to the download page, or to a file host's page, is continued here - before anything of the
     // panel is drawn, because on those pages the panel is not the point.
@@ -847,6 +929,9 @@
     // The block is not always there at the moment this runs - the site fills some of its sections in late, and a slow
     // machine makes that window longer - so the page is looked at again for as long as a person would wait, instead of
     // once at load and never again. That is the difference between a card that is sometimes missing and one that is not.
+    // The site's gate is a step in the chain, not a page to decorate: it is walked before the panel, because the panel
+    // has nothing to add there and the file does not exist until the gate is done.
+    if (/\/category\/dl\//.test(location.pathname)) { try { runGate(); } catch { } return; }
     const ready = () => onDownloadPage() || downloadHref();
     // The mark comes first and always, exactly as before: a press that continues a chain is a second job, and it runs
     // only after the panel is up. Nothing about the chain may decide whether the mark appears.
