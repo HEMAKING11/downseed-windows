@@ -1,0 +1,31 @@
+PROOF runtime ps=7.6.11 clr=10.0.16 os=Microsoft Windows NT 10.0.26100.0
+PROOF zip name=downseed-link-opener-2.1.24.zip bytes=61758 sha256=8161f9cb21852b0eb117834a0eeee0e560ff60bd850b3eeb80357ef1e33c6858 entries=15 extension-name=Downseed Link Opener
+PROOF app installed=no processes=0
+PROOF extension=absent (control run: the same browser, the same page, nothing of ours loaded)
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=7536 downloads=D:\a\_temp\link-opener-site-dl-2d326d3a077a43eebb715ae8fecaba7c
+PROOF worker=none (control run)
+PROOF worker url= name=Downseed Link Opener
+PROOF downloads set=D:\a\_temp\link-opener-site-dl-2d326d3a077a43eebb715ae8fecaba7c by=browser
+PROOF env nonext host=myseed.sbs
+PROOF env nonext search=https://myseed.sbs/find/?word=%D9%81%D9%8A%D9%84%D9%85&type=movies click=clicked
+PROOF env nonext film=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-adam-and-eve-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
+PROOF env nonext notice=anti-adblock=absent
+PROOF env nonext download-href=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-adam-and-eve-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/
+PROOF env nonext direct-link=https://myseed.sbs/l/aHR0cHM6Ly9kLmFyYWJzZWVkLnRvcC92ZDZ4dnBteTd6bGI=
+PROOF env nonext nav1 landed=https://myseed.sbs/l/aHR0cHM6Ly9kLmFyYWJzZWVkLnRvcC92ZDZ4dnBteTd6bGI= body=0 cookies=2 names=_ga,_ga_49B6C8LDM6
+PROOF env nonext nav2 landed=https://myseed.sbs/l/aHR0cHM6Ly9kLmFyYWJzZWVkLnRvcC92ZDZ4dnBteTd6bGI= body=0 cookies=2 names=_ga,_ga_49B6C8LDM6
+PROOF env nonext nav3 landed=https://myseed.sbs/l/aHR0cHM6Ly9kLmFyYWJzZWVkLnRvcC92ZDZ4dnBteTd6bGI= body=0 cookies=2 names=_ga,_ga_49B6C8LDM6
+PROOF env nonext press=no-tab
+PROOF env nonext landed=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-adam-and-eve-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/ body=1293
+PROOF: CONTROL - the same page and the same presses with no extension loaded; compare the env lines
+PROOF gate trail=empty
+PROOF result domain=no mark=no qualities=no resolved=no download=no kept-after-close=no
+PROOF result series mark=no episode-qualities=no episode-list=no picked=no download=no kept-after-close=no two-at-once=no card=no tabs-restored=no page-proof=no
+PROOF info download=no kept-after-close=no
+PROOF info series download=no kept-after-close=no
+PROOF info page-kept=no film=no series=no
+PROOF info kept-after-close=no page-kept=no series-download=no series-kept=no
+PROOF result page-guard=not-measured
+PROOF result chain-film hop=no
+PROOF result referer-maintab referer=no
+PROOF result no-download card=no tab=no wire=no
