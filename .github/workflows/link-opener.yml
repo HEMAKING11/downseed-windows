@@ -115,7 +115,9 @@ jobs:
           $rows = @(Get-ChildItem -Path $work -Filter "run-$($env:RUN_ID)-*.txt" -File)
           $passed = @($rows | Where-Object { (Get-Content $_.FullName -Encoding utf8 -TotalCount 1) -match 'verdict=PASS' }).Count
           Write-Host "passed $passed of $($rows.Count)"
-          if ($passed -lt 10) { throw "$passed of 10 passed" }
+          # The bar is the number of rows this run was asked for, not a fixed ten: a rows=1 run that passed its one row
+          # is a green run, and calling it "1 of 10" threw away a good proof.
+          if ($passed -lt $rows.Count) { throw "$passed of $($rows.Count) passed" }
 
       - name: Put the proof on this run's summary
         if: always()

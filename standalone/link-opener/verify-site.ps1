@@ -2099,6 +2099,11 @@ try {
             # A result the site files under series can still be a film page: a download link, qualities, and no run at
             # all. The panel is the thing that knows - it shows the back arrow only when the page carries more than one
             # episode - so the candidate is accepted on that, before anything is measured on it.
+            # The panel only renders when the mark opens it, so the arrow is read after opening it - and opened
+            # idempotently, because a second click on an open panel closes it and every phase after this one then
+            # reads an empty panel. Reading the arrow before the panel existed is why every real series said no-run.
+            $null = Invoke-CdpEval $sws "(() => { const p = document.querySelector('.ds-panel'); if (p && !p.hidden) return 'already-open'; const m = document.querySelector('.ds-mark'); if (!m) return 'no-mark'; m.click(); return 'opened'; })()"
+            $null = Wait-Page $sws "document.querySelectorAll('.ds-row').length" 40
             $srun = Wait-Page $sws "(() => { const b = document.querySelector('.ds-back'); return (b && !b.hidden) ? 'has-run' : ''; })()" 20
             Say ("PROOF series candidate {0} url={1} run={2}" -f $spick, (Invoke-CdpEval $sws "location.href"), $(if ($srun) { 'has-run' } else { 'no-run' }))
             if ($srun) { $sHasRun = $true; break }
@@ -2119,7 +2124,8 @@ try {
         Save-Page $sws 'series-page'
 
         # The page he is on comes first: that episode's own qualities.
-        $null = Invoke-CdpEval $sws "document.querySelector('.ds-mark').click(); 'opened'"
+        # Opened, not toggled: the candidate check above may already have opened it.
+        $null = Invoke-CdpEval $sws "(() => { const p = document.querySelector('.ds-panel'); if (p && !p.hidden) return 'already-open'; const m = document.querySelector('.ds-mark'); if (!m) return 'no-mark'; m.click(); return 'opened'; })()"
         $epRowCount = Wait-Page $sws "document.querySelectorAll('.ds-row').length" 60
         $epQualities = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-row')].map(r => ({q: (r.querySelector('.ds-q b') || {}).textContent, size: (r.querySelector('.ds-q span') || {}).textContent})))"
         $epWhere = Invoke-CdpEval $sws "((document.querySelector('.ds-where') || {}).textContent || '')"
