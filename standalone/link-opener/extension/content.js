@@ -665,7 +665,10 @@
             writeHop({ at: Date.now(), q: q.title, from: location.href });
             // The link opens the site's gate in a new tab, and the gate is walked there. This marker is what tells that
             // tab the chain was started on purpose, and how many of the gate's own steps have already been taken.
-            writeGate({ at: Date.now(), href: link.href, q: q.title, step: 0, last: "" });
+            // A new press starts a new chain: the marker and the trail are both reset here, so nothing from an earlier
+            // press - in this tab, in another, or in an earlier run on the same profile - can be read as this one.
+            writeGate({ at: Date.now(), href: link.href, q: q.title, step: 0, last: "", nonce: String(Date.now()) + "-" + Math.random().toString(36).slice(2, 8) });
+            try { if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) { chrome.storage.local.remove("downseed:gatetrail"); } } catch { }
             link.click();
             return;
           }
@@ -906,19 +909,46 @@
       start = document.querySelector("#start");
     }
     if (!start) { gateSay("gate step=" + step + " no-start " + gateShape()); return true; }
-    gateSay("gate step=" + step + " start=pressed");
+    gateSay("gate step=" + step + " start=pressed count=" + gateCount());
     start.click();
     const btn = await waitForFinal(25000);
     if (!btn) { gateSay("gate step=" + step + " btn=timeout " + gateShape()); return true; }
     const href = btn.href || "";
-    if (href && href === String(m.last || "")) { gateSay("gate step=" + step + " btn=already-pressed"); return true; }
-    try { await chrome.storage.local.set({ "downseed:gate": { at: Date.now(), href: m.href || "", q: m.q || "", step: step, last: href } }); } catch { }
-    gateSay("gate step=" + step + " btn=pressed");
+    if (href && href === String(m.last || "")) { gateSay("gate step=" + step + " btn=already-pressed href=" + href.slice(0, 160)); return true; }
+    // The link the page itself offers, written down before it is pressed: what it points at is the site's answer, and it
+    // is the thing a person could not see without waiting out the countdown.
+    gateSay("gate step=" + step + " btn=ready href=" + href.slice(0, 160) + " count=" + gateCount());
+    try { await chrome.storage.local.set({ "downseed:gate": { at: Date.now(), href: m.href || "", q: m.q || "", step: step, last: href, nonce: m.nonce || "" } }); } catch { }
+    gateSay("gate step=" + step + " btn=pressed href=" + href.slice(0, 160));
     btn.click();
     return true;
   }
 
-  function gateSay(v) { try { document.documentElement.dataset.downseed = v; } catch { } }
+  // What the gate did is written on the page and kept in the extension's own store. The page line is what a person
+  // watching would see; the store is the trail, because two steps take twenty seconds and a harness that starts reading
+  // late would otherwise see only the last one - which is exactly how a row showed "step=2" and nothing before it.
+  function gateSay(v) {
+    try { document.documentElement.dataset.downseed = v; } catch { }
+    try {
+      if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
+        chrome.storage.local.get("downseed:gatetrail").then((got) => {
+          const t = (got && got["downseed:gatetrail"]) || [];
+          t.push({ at: Date.now(), page: String(location.href).slice(0, 140), v: v });
+          while (t.length > 24) { t.shift(); }
+          chrome.storage.local.set({ "downseed:gatetrail": t });
+        }).catch(() => { });
+      }
+    } catch { }
+  }
+
+  // The number the page is counting down, or none. Read at the moment of a press so the row says what the page showed
+  // then, not what it showed a second later.
+  function gateCount() {
+    const n = document.querySelector("#asCountdownNumber");
+    if (!n) return "none";
+    const t = String(n.textContent || "").trim();
+    return t || "empty";
+  }
 
   function boot() {
     // A press that took us to the download page, or to a file host's page, is continued here - before anything of the

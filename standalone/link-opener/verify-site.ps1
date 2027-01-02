@@ -25,6 +25,9 @@ param(
     [int]$Port = 9346,
     [string]$Query = "فيلم",
     [string]$SeriesQuery = "مسلسل",
+    # Load the same browser with no extension at all. Two runs of the same row - one with it, one without - are the only
+    # way to tell "the site refuses this machine" from "our own content script is what the site is reacting to".
+    [switch]$NoExtension,
     # What a repeat harness varies between runs: a press straight after the card appears or after a wait, one download
     # or two at once, and a profile that is new or already warm from an earlier visit.
     [int]$PressDelay = 0,
@@ -354,6 +357,76 @@ function Invoke-CdpEval([string]$wsUrl, [string]$expression) {
         Drop-CdpSocket $wsUrl
     }
     return $null
+}
+
+# One page, walked the same way in both runs: the film page, its download page, the quality's direct server link, the
+# site's gate, and the file. It answers four questions and nothing else, so the extension run and the control run can be
+# laid side by side: is the site's ad-block notice in the DOM, does the /l/ link answer with a real page, does the gate
+# reach its countdown and its final link, and does a file end up on disk.
+function Probe-Site([string]$ws, [string]$label, [string]$filmUrl) {
+    Say ("PROOF env {0} film={1}" -f $label, $filmUrl)
+    $null = Invoke-Cdp $ws 'Page.navigate' @{ url = $filmUrl }
+    $null = Wait-Page $ws "document.querySelectorAll('a[href*=download]').length" 60
+    $noticeJs = @'
+(() => {
+  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const g = document.querySelector('#arabseed-anti-adblock');
+  if (!g) return 'anti-adblock=absent';
+  const r = g.getBoundingClientRect();
+  return 'anti-adblock=present rect=' + Math.round(r.width) + 'x' + Math.round(r.height) + ' text=' + norm(g.textContent).slice(0, 160);
+})()
+'@
+    Say ("PROOF env {0} notice={1}" -f $label, (Invoke-CdpEval $ws $noticeJs))
+    $dh = Invoke-CdpEval $ws "(() => { const a = document.querySelector('a[href*=download]'); return a ? a.href : ''; })()"
+    Say ("PROOF env {0} download-href={1}" -f $label, $dh)
+    if (-not $dh) { return }
+    $null = Invoke-Cdp $ws 'Page.navigate' @{ url = $dh }
+    $linksCountJs = @'
+(() => { try { return String(document.querySelectorAll('a[href*="/l/"]').length); } catch (e) { return 'error'; } })()
+'@
+    $null = Wait-Page $ws $linksCountJs 60
+    $linkJs = @'
+(() => {
+  const boxes = [...document.querySelectorAll('[data-quality]')];
+  const b = boxes.filter(x => (x.getAttribute('data-quality') || '').includes('480') && x.querySelector('a[href*="/l/"]')).pop();
+  if (!b) return '';
+  const links = [...b.querySelectorAll('a[href*="/l/"]')];
+  const direct = links.find(a => /المباشر/.test(a.textContent || '')) || links[0];
+  return direct ? direct.href : '';
+})()
+'@
+    $l = Invoke-CdpEval $ws $linkJs
+    Say ("PROOF env {0} direct-link={1}" -f $label, $l)
+    if (-not $l) { return }
+    $null = Invoke-Cdp $ws 'Page.navigate' @{ url = $l }
+    Start-Sleep -Seconds 5
+    $land = Get-PageUrl $ws
+    $body = Invoke-CdpEval $ws "(() => { try { return String(((document.body && document.body.innerText) || '').length); } catch (e) { return '0'; } })()"
+    Say ("PROOF env {0} landed={1} body={2}" -f $label, $land, $body)
+    if ($land -notmatch '/category/dl/') { return }
+    $cntJs = @'
+(() => { const n = document.querySelector('#asCountdownNumber'); return n ? String(n.textContent || '').trim() : 'none'; })()
+'@
+    $btnJs = @'
+(() => { const b = document.querySelector('#btn'); if (!b) return 'none'; const st = getComputedStyle(b); return (st.display !== 'none' && b.offsetParent !== null) ? ('ready ' + (b.href || '')) : 'hidden'; })()
+'@
+    $started = Invoke-CdpEval $ws "(() => { const b = document.querySelector('#start'); if (!b) return 'no-start'; b.click(); return 'started'; })()"
+    Say ("PROOF env {0} start={1} count-at-press={2}" -f $label, $started, (Invoke-CdpEval $ws $cntJs))
+    $ready = ''
+    for ($i = 0; $i -lt 50; $i++) {
+        Start-Sleep -Milliseconds 500
+        $ready = Invoke-CdpEval $ws $btnJs
+        if ("$ready" -like 'ready*') { break }
+    }
+    Say ("PROOF env {0} btn={1}" -f $label, $ready)
+    if ("$ready" -like 'ready*') {
+        $null = Invoke-CdpEval $ws "(() => { const b = document.querySelector('#btn'); if (b) b.click(); return 'pressed'; })()"
+        Start-Sleep -Seconds 6
+        Say ("PROOF env {0} after-btn={1}" -f $label, (Get-PageUrl $ws))
+    }
+    Start-Sleep -Seconds 3
+    $files = @(WatchedFiles -Recurse | Where-Object { $_.Length -gt 0 } | ForEach-Object { "$($_.Name):$($_.Length)" })
+    Say ("PROOF env {0} disk=[{1}]" -f $label, ($files -join ', '))
 }
 
 function Get-Targets() {
@@ -1515,9 +1588,10 @@ try {
         }
         return $found
     }
-    $edgeArgs = @(
-        "--load-extension=$ext",
-        "--disable-extensions-except=$ext",
+    $edgeArgs = @()
+    if (-not $NoExtension) { $edgeArgs += @("--load-extension=$ext", "--disable-extensions-except=$ext") }
+    else { Say 'PROOF extension=absent (control run: the same browser, the same page, nothing of ours loaded)' }
+    $edgeArgs += @(
         "--user-data-dir=$profile",
         "--remote-debugging-port=$Port",
         '--no-first-run',
@@ -1542,7 +1616,10 @@ try {
             if ($who -eq $wantName) { $worker = $c; break }
         }
     }
-    if (-not $worker) { throw "no worker answered as '$wantName'" }
+    if (-not $worker) {
+        if ($NoExtension) { Say 'PROOF worker=none (control run)' }
+        else { throw "no worker answered as '$wantName'" }
+    }
     Say "PROOF worker url=$($worker.url) name=$wantName"
 
     $bv = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/version" -TimeoutSec 3
@@ -1550,6 +1627,26 @@ try {
         $null = Invoke-Cdp $bv.webSocketDebuggerUrl 'Browser.setDownloadBehavior' @{ behavior = 'allow'; downloadPath = $dl; eventsEnabled = $true }
         Say "PROOF downloads set=$dl by=browser"
     } catch { Say "PROOF downloads set=failed $($_.Exception.Message)" }
+
+    if ($NoExtension) {
+        # The control run: the same page, the same presses, nothing of ours loaded. Every line it prints is prefixed
+        # env nonext= so it can be laid beside the same lines from the extension run and the difference read off.
+        $searchUrl = "https://$siteHost/find/?word=$([uri]::EscapeDataString($Query))&type=movies"
+        try { $null = Invoke-Cdp $bv.webSocketDebuggerUrl 'Target.createTarget' @{ url = $searchUrl } } catch { }
+        Start-Sleep -Seconds 6
+        $cws = ''
+        foreach ($t in (Get-Targets)) { if ($t.type -eq 'page' -and ([string]$t.url) -match '/find/') { $cws = [string]$t.webSocketDebuggerUrl; break } }
+        if (-not $cws) { foreach ($t in (Get-Targets)) { if ($t.type -eq 'page') { $cws = [string]$t.webSocketDebuggerUrl; break } } }
+        $clicked = ''
+        if ($cws) { $clicked = Invoke-CdpEval $cws "(() => { const c = document.querySelectorAll('ul.top__search li a')[$FilmPick]; if (!c) return 'none'; c.click(); return 'clicked'; })()" }
+        Say ("PROOF env nonext search={0} click={1}" -f $searchUrl, $clicked)
+        Start-Sleep -Seconds 5
+        $film = ''
+        if ($cws) { $film = Get-PageUrl $cws }
+        if ($cws -and $film) { try { Probe-Site $cws 'nonext' $film } catch { Say ("PROOF env nonext error=" + ($_.Exception.Message -replace '[\r\n]+', ' ')) } }
+        Say 'PROOF: CONTROL - the same page and the same presses with no extension loaded; compare the env lines'
+        exit 0
+    }
 
     # --- can a download carry the referer at all ---------------------------------------------------------------
     # Asked before the site is touched, and answered by a file rather than by an opinion: see Test-DownloadReferer.
@@ -2050,6 +2147,18 @@ try {
         }
     }
 
+    # --- the same probe on the extension's own browser ----------------------------------------------------------
+    # The control run walks the same page with nothing loaded. This is the other half of that comparison, on a tab of
+    # its own so nothing measured above is disturbed.
+    Phase 'env-ext' {
+        $ews = $null
+        $newTab = $null
+        try { $newTab = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/new?about:blank" -Method Put -TimeoutSec 8 } catch { $newTab = $null }
+        if ($newTab -and $newTab.webSocketDebuggerUrl) { $ews = $newTab.webSocketDebuggerUrl }
+        elseif ($newTab -and $newTab.id) { $ews = "ws://127.0.0.1:$Port/devtools/page/$($newTab.id)" }
+        if ($ews -and $pageUrl) { Probe-Site $ews 'ext' $pageUrl } else { Say 'PROOF env ext=no-tab' }
+    }
+
     # -----------------------------------------------------------------------------------------------------------
     # The referer, on the request the browser itself makes.
     #
@@ -2320,11 +2429,22 @@ try {
         for ($i = 0; $i -lt 90; $i++) {
             Start-Sleep -Milliseconds 1000
             $raw = $null
-            try { $raw = Worker-Eval "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
-            if ($raw -and $raw -ne 'null') {
-                $cand = $raw | ConvertFrom-Json
-                if ($cand -and $cand.id -ne $filmId) { $sd = $cand; break }
+            # Same rule as the film half: a download whose address is loopback is the harness's own echo server, and it
+            # says nothing about the site. It is skipped by address, so no path can pass on it.
+            $list = ''
+            try { $list = Worker-Eval "chrome.downloads.search({orderBy: ['-startTime'], limit: 6}).then(d => JSON.stringify(d.map(x => ({id: x.id, state: x.state, bytes: x.bytesReceived, total: x.totalBytes, name: x.filename, url: x.url}))))" } catch { }
+            if ($list -and $list -ne 'null') {
+                $cands = @()
+                try { $cands = $list | ConvertFrom-Json } catch { $cands = @() }
+                foreach ($cand in @($cands)) {
+                    if (-not $cand) { continue }
+                    if ($cand.id -eq $filmId) { continue }
+                    if (([string]$cand.url) -match '^https?://(127\.0\.0\.1|localhost)') { continue }
+                    $sd = $cand
+                    break
+                }
             }
+            if ($sd) { break }
             if ($i -eq 25) {
                 $st = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
                 Say "PROOF series waiting states=$st"
@@ -2560,6 +2680,17 @@ catch {
     Say "PROOF: at $($_.ScriptStackTrace -replace '[\r\n]+', ' | ')"
 }
 finally {
+    # The gate's own trail, read from the extension's store: every step it took, in order. A row that starts reading the
+    # gate late sees only its last line; the trail is what makes the whole walk visible after the fact.
+    try {
+        $trail = Worker-Eval "chrome.storage.local.get('downseed:gatetrail').then(v => JSON.stringify((v && v['downseed:gatetrail']) || []))"
+        if ($trail -and $trail -ne '[]') {
+            $items = @()
+            try { $items = $trail | ConvertFrom-Json } catch { $items = @() }
+            foreach ($it in @($items)) { if ($it) { Say ("PROOF gate trail={0}" -f $it.v) } }
+        }
+        else { Say 'PROOF gate trail=empty' }
+    } catch { Say 'PROOF gate trail=unreadable' }
     Say ("PROOF result domain={0} mark={1} qualities={2} resolved={3} download={4} kept-after-close={5}" -f `
         $(if ($domainOk) { 'yes' } else { 'no' }), `
         $(if ($markOk) { 'yes' } else { 'no' }), `

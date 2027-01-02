@@ -18,6 +18,9 @@ on:
       rows:
         description: 'how many rows of the site proof to run: 1 for a quick look at one row, 10 for the bar'
         default: '10'
+      noext:
+        description: 'control run: load the same browser with no extension at all, and walk the same page'
+        default: 'false'
 
 permissions:
   contents: write
@@ -68,6 +71,7 @@ jobs:
         env:
           RUN_ID: ${{ github.run_id }}
           ROWS: ${{ github.event.inputs.rows || '10' }}
+          NOEXT: ${{ github.event.inputs.noext || 'false' }}
         run: |
           New-Item -ItemType Directory -Force -Path proof | Out-Null
           $zip = (Get-ChildItem dist -Filter 'downseed-link-opener-*.zip' | Select-Object -First 1).FullName
@@ -87,6 +91,8 @@ jobs:
             $out = Join-Path $work "run-$i"
             New-Item -ItemType Directory -Force -Path $out | Out-Null
             $childArgs = @('-NoProfile','-ExecutionPolicy','Bypass','-File','verify-site.ps1','-Zip',$zip,'-OutDir',$out,'-Port',(9346 + $i))
+            # The control run: the same page, the same presses, nothing of ours loaded.
+            if ("$env:NOEXT" -eq 'true') { $childArgs += @('-NoExtension') }
             if ($i % 2 -eq 0) { $childArgs += @('-PressDelay','4','-OneDownload') }
             if ($i % 3 -eq 0) { $childArgs += @('-FilmPick','1') }
             $proc = Start-Process -FilePath 'pwsh' -ArgumentList $childArgs -Wait -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $out 'console.txt') -RedirectStandardError (Join-Path $out 'console.err.txt')
