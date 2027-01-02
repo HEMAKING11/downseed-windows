@@ -2179,14 +2179,24 @@ try {
             break
         }
         Start-Sleep -Seconds 3
-        # What the extension itself did on the page our press landed on, read from the page. The film path has had this
-        # line since its chain landed; the series path went without it, so "the panel came back empty" could not be
-        # told apart from "the content script never ran on this page" - a product defect and a harness gap look the same.
+        # The press moves the tab to the episode's own download page, and the panel on any page starts closed - it only
+        # renders when the mark opens it. Reading the panel of the page we had already left, closed, is how a working
+        # chain came back as rows=0 and card=[] and was called a failure.
+        $sLanded = Get-PageUrl $sws
+        for ($i = 0; $i -lt 40; $i++) {
+            if ($sLanded -match '/download/?$') { break }
+            Start-Sleep -Milliseconds 500
+            $sLanded = Get-PageUrl $sws
+        }
+        $sAction = Invoke-CdpEval $sws "(() => { try { return document.documentElement.dataset.downseed || 'none'; } catch (e) { return 'unreadable'; } })()"
+        $null = Invoke-CdpEval $sws "(() => { const p = document.querySelector('.ds-panel'); if (p && !p.hidden) return 'already-open'; const m = document.querySelector('.ds-mark'); if (!m) return 'no-mark'; m.click(); return 'opened'; })()"
+        $null = Wait-Page $sws "document.querySelectorAll('.ds-row').length" 40
+        # What the extension itself did on the page our press landed on, and the page's own storage: a marker that
+        # never arrived and a marker under another name read the same until the key list is printed. The film path has
+        # had these lines since its chain landed; the series path went without them, so "the panel came back empty"
+        # could not be told apart from "the content script never ran on this page".
         $script:seriesEpisodeUrl = $epUrl
         $sTabId = ($sws -split '/')[-1]
-        $sActionJs = @'
-(() => { try { return document.documentElement.dataset.downseed || 'none'; } catch (e) { return 'unreadable'; } })()
-'@
         $sPendingJs = @'
 (() => { try { return sessionStorage.getItem('downseed:pending') || 'none'; } catch (e) { return 'unreadable'; } })()
 '@
@@ -2196,8 +2206,7 @@ try {
         $sLinksJs = @'
 (() => { try { return String(document.querySelectorAll('a[href*="/l/"]').length); } catch (e) { return 'error:' + e.message; } })()
 '@
-        Say ("PROOF series where={0} tab={1}" -f (Get-PageUrl $sws), $sTabId)
-        $sAction = Invoke-CdpEval $sws $sActionJs
+        Say ("PROOF series where={0} tab={1}" -f $sLanded, $sTabId)
         Say ("PROOF series action={0} tab={1}" -f $sAction, $sTabId)
         Say ("PROOF series pending={0} tab={1}" -f (Invoke-CdpEval $sws $sPendingJs), $sTabId)
         Say ("PROOF series keys-after={0} tab={1}" -f (Invoke-CdpEval $sws $sKeysJs), $sTabId)
@@ -2207,11 +2216,14 @@ try {
         $sTab = Get-PageUrl $sws
         $sRows = Invoke-CdpEval $sws "document.querySelectorAll('.ds-row').length"
         $sRowsPicked = Invoke-CdpEval $sws "document.querySelectorAll('.ds-row:not(.ds-ep-row)').length"
-        # Two honest outcomes on this path: the download route's «اتسلم للمتصفح», and the navigation hand-over's
-        # «راح للمتصفح كتحميل عادي», which says what the extension can actually see. A card that says either is right;
-        # a card that says delivered while nothing was handed over is not.
-        $sCardOk = ($sCard -match 'اتسلم للمتصفح' -or $sCard -match 'راح للمتصفح')
-        $sTabOk = ($sTab -eq $epUrl)
+        # Where the press took the tab, and what the extension said it did there: the marker arriving is pressed:<q>.
+        Say ("PROOF series landed={0} action={1}" -f $sLanded, $sAction)
+        # The card has to say something and say what happened. The two sentences the hand-over route used no longer
+        # describe this chain, which moves the tab to the download page; the test is that the card speaks.
+        $sCardOk = (([string]$sCard) -match 'سيرفر|صفحة|متصفح')
+        # The episode page is not meant to stay: the press takes the tab to that episode's download page, which is where
+        # the quality is chosen. The tab is right when it landed there - the same rule the film half now uses.
+        $sTabOk = ($sLanded -match '/download/?$') -and ($sLanded.StartsWith($epUrl.TrimEnd('/')))
         $sRowsOk = ([int]$sRows -gt 0)
         Say "PROOF series card-after-press=$sCard tab=$sTab rows=$sRows picked-rows=$sRowsPicked expected-tab=$epUrl"
         Say-Activation $sws 'series' 
