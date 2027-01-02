@@ -16,13 +16,154 @@
 
   const onDownloadPage = () => document.querySelectorAll("div.tab__inner[data-quality], div.download__box[data-quality]").length > 0;
 
+  // The page's own way to the qualities. Defined here, once, above every use: it was called from five places and
+  // defined in none after a patch moved this block, and the content script died on the first call - which is why the
+  // mark stopped appearing on every page and four builds shipped with it. The build now refuses a file that calls a
+  // name it never defines.
   function downloadHref() {
     for (const a of document.querySelectorAll("a[href]")) {
       const href = a.getAttribute("href") || "";
-      if (/\/download\/?$/.test(href)) return a.href;
+      if (/\/download\/?$/.test(href) || /\/download\//.test(href)) return a.href;
     }
     return "";
   }
+
+  // The site's own chain, which is the chain a download manager watching the browser actually sees:
+  //   film page -> a document navigation to /<film>/download/ -> a click on that quality's /l/<base64> server link
+  //   -> a 302 to the file host's page -> the file is asked for from that page.
+  // The extension used to skip all of it: it resolved the address in the worker and handed it over, so every request it
+  // made was a fetch from an extension and none of them was a document navigation. That is the difference that made a
+  // download manager ignore our press while it took the site's. So the panel now does what the button next to it does.
+  const PENDING = "downseed:pending";
+  const HOP = "downseed:hop";
+  const readMark = (k) => { try { return JSON.parse(sessionStorage.getItem(k) || "null"); } catch { return null; } };
+  const writeMark = (k, v) => { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch { } };
+  // The hop marker has to survive a move to another origin - the file host is not the site - and sessionStorage belongs
+  // to the page that wrote it. The extension's own store does not have that limit, so it carries this one.
+  const writeHop = (v) => {
+    try {
+      if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) { chrome.storage.local.set({ "downseed:hop": v }); return; }
+    } catch { }
+    writeMark(HOP, v);
+  };
+  const dropMark = (k) => { try { sessionStorage.removeItem(k); } catch { } };
+  // The gate is a different tab: a quality's /l/ link is target=_blank, so sessionStorage cannot carry the fact that the
+  // person started this chain from our panel. The extension's own store can, and it is what tells the gate page it may
+  // be walked. Nothing about the gate is guessed: the token in its own #btn href is never rebuilt.
+  const GATE = "downseed:gate";
+  const writeGate = (v) => {
+    try { if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) { chrome.storage.local.set({ "downseed:gate": v }); } } catch { }
+  };
+  const fresh = (m, ms) => !!m && Date.now() - Number(m.at || 0) < ms;
+  const norm = (s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
+
+  // The quality's own box on the download page, and inside it the server the site marks as its direct one.
+  // The quality the person pressed, found by the name he saw. Both sides are normalised the same way, with the
+  // "تحميل " the site puts in front of every one of them removed from both, and then compared whole: nothing here is
+  // matched by containment, because «تحميل» contains no quality and «1080p» is not «720p». A press that lands on a
+  // quality he did not choose spends a one-use link and a 600 MB download on his line, so no match means no press.
+  function qualityBox(label) {
+    const name = (s) => norm(s).replace(/^تحميل\s+/, "");
+    const want = name(label);
+    if (!want) return null;
+    for (const b of document.querySelectorAll("[data-quality]")) {
+      const head = b.querySelector(".as-download-quality-head h3");
+      const attr = name(b.getAttribute("data-quality") || "");
+      const shown = name(head ? head.textContent : "");
+      if (attr === want || shown === want) return b;
+    }
+    return null;
+  }
+
+  // The chosen quality's own server link, and only that quality's. The old version of this fell back to the first
+  // link whose surrounding text contained the name, which for a short name is the first link on the page - the wrong
+  // quality, pressed without the person asking for it. No box for that name means no link, and the card says so.
+  function serverLinkFor(label) {
+    return serverLink(qualityBox(label));
+  }
+
+  function serverLink(box) {
+    if (!box) return null;
+    const links = [...box.querySelectorAll('a[href*="/l/"]')];
+    if (!links.length) return null;
+    // The site marks its own direct server. The other links in the box go to frdl, usersdrive and nitroflare - other
+    // hosts, with their own pages and their own rules - and pressing one of those is not this product's business. No
+    // direct server in the box means no press, and the card says so.
+    return links.find((a) => /المباشر/.test(a.textContent || "")) || null;
+  }
+
+  // A small line of our own on a page that has no panel, so a step that ends without a file still says what happened.
+  function note(text, url) {
+    try {
+      let el = document.getElementById("downseed-note");
+      if (!el) {
+        el = document.createElement("div");
+        el.id = "downseed-note";
+        el.dir = "rtl";
+        el.style.cssText = "position:fixed;z-index:2147483647;bottom:16px;left:16px;max-width:420px;background:#14161a;color:#f2f4f8;border:1px solid #2b2f36;border-radius:12px;padding:12px 14px;font:14px/1.5 system-ui,Segoe UI,Arial;box-shadow:0 8px 24px rgba(0,0,0,.35)";
+        document.body.appendChild(el);
+      }
+      el.textContent = text + (url ? " · " + url : "");
+    } catch { }
+  }
+
+  // The press that brought this page up is said on the row it continued, not only in a floating note: the row is what
+  // the person is looking at, and a row left blank under a press that did happen reads as nothing having happened. The
+  // text lives here because the rows can be drawn after followPending() has already run.
+  let followed = { q: "", text: "" };
+  function showFollowed() {
+    if (!followed.q) return;
+    for (const row of document.querySelectorAll(".ds-row")) {
+      const q = row.querySelector(".ds-q b");
+      if (!q || norm(q.textContent) !== norm(followed.q)) continue;
+      const st = row.querySelector(".ds-state");
+      if (st && !st.textContent) st.textContent = followed.text;
+    }
+  }
+
+  // On the download page, follow the press that brought us here: press the quality's own direct server link, once.
+  function followPending() {
+    // What this script decided on this page, on the document itself, so a proof can read it instead of guessing from
+    // the address the tab ended on. No behaviour depends on it.
+    const said = (v) => { try { document.documentElement.dataset.downseed = v; } catch { } };
+    const p = readMark(PENDING);
+    if (!p) {
+      // A silent return here made two different things read the same in a row: the marker never arriving, and this
+      // script never running. What the page's storage actually holds is said instead, so a marker under another name
+      // and a site that cleared the storage can each be told apart from a write that never happened.
+      let keys = "unreadable";
+      try { keys = Object.keys(sessionStorage).join(",") || "empty"; } catch { }
+      said("no-pending keys=" + keys);
+      return false;
+    }
+    if (!fresh(p, 180000)) { said("pending-stale"); dropMark(PENDING); return false; }
+    if (!onDownloadPage()) { said("not-a-download-page"); return false; }
+    dropMark(PENDING);
+    const box = qualityBox(p.q);
+    const link = serverLink(box);
+    // Which branch this page took, in the trail the proof already reads: a panel left blank after a press and a press
+    // that never reached this page are two different faults, and this is the line that tells them apart.
+    gateSay("follow " + (link ? "pressed:" : "no-link-for:") + String(p.q || "") + " rows=" + document.querySelectorAll(".ds-row").length);
+    if (!link) {
+      said("no-link-for:" + String(p.q || ""));
+      followed = { q: String(p.q || ""), text: "الجودة اللي اخترتها مش على صفحة التحميل. مفيش حاجة اتعملت." };
+      showFollowed();
+      note("الجودة اللي اخترتها مش على صفحة التحميل. مفيش حاجة اتعملت.", location.href);
+      return true;
+    }
+    said("pressed:" + String(p.q || ""));
+    followed = { q: String(p.q || ""), text: "رايحين سيرفر الموقع…" };
+    showFollowed();
+    writeHop({ at: Date.now(), q: p.q, from: location.href });
+    note("رايحين سيرفر الموقع…", link.href);
+    link.click();
+    return true;
+  }
+
+  // The file host's page is the site's own step and we do not touch it. A marker cannot cross to another origin -
+  // sessionStorage belongs to the page that wrote it - and pressing an unknown page's buttons blindly is the one thing
+  // worse than stopping here: a one-use link pressed twice is how an extension gets itself treated as a bot. So the
+  // chain we take is the site's own, up to and including the document navigation to that page.
 
   function readQualities(root) {
     const panels = [...root.querySelectorAll("div.tab__inner[data-quality]")];
@@ -87,6 +228,9 @@
     return readQualities(new DOMParser().parseFromString(await page.text(), "text/html"));
   }
 
+  // The qualities on a film page live on its download page, and that page is read as a page: one same-origin GET for
+  // its HTML, parsed and thrown away. No request for a file is made here and no server address is resolved - the press
+  // still walks the site's own chain, and the quality he chose travels to the download page as a name.
   async function loadQualities() {
     if (onDownloadPage()) return readQualities(document);
     const href = downloadHref();
@@ -268,7 +412,10 @@
   function place() {
     // Anchored to the page's own download block when it has one; a fixed pill otherwise, so a layout change costs
     // the anchor and not the feature.
-    const anchor = document.querySelector(".as-download-quality-head") ||
+    // The page's own download link is the anchor now: the site took the quality block off the film page, and the link is
+    // the one thing on it that leads to the qualities. The old block stays as the second choice, for the day it returns.
+    const anchor = document.querySelector('a[href*="/download/"]') ||
+      document.querySelector(".as-download-quality-head") ||
       document.querySelector("div.download__box[data-quality]") ||
       document.querySelector("div.tab__inner[data-quality]");
     if (anchor && anchor.parentElement) {
@@ -377,6 +524,28 @@
     placePanel();
   }
 
+  // The fallback panel, used only when the download page could not be read: one button, one destination - the same
+  // place the site's own download button goes. A single honest step beats a panel that says it found nothing.
+  function oneButton(dl) {
+    const body = panel.querySelector(".ds-body");
+    body.innerHTML = `<p class="ds-note">الجودات على صفحة التحميل.</p>`;
+    const row = document.createElement("div");
+    row.className = "ds-row";
+    row.innerHTML = `
+      <div class="ds-q"><b>التحميل</b><span>صفحة التحميل</span></div>
+      <button type="button" class="ds-go ds-primary">افتح</button>
+      <div class="ds-bar"><i></i></div>
+      <p class="ds-state"></p>`;
+    const goBtn = row.querySelector(".ds-go");
+    const goState = row.querySelector(".ds-state");
+    goBtn.addEventListener("click", () => {
+      goState.textContent = "رايحين صفحة التحميل…";
+      location.href = dl;
+    });
+    body.appendChild(row);
+    placePanel();
+  }
+
   async function renderQualities(episodeHref) {
     level = "qualities";
     current = episodeHref || "";
@@ -395,6 +564,8 @@
     if (qualities.length === 0) {
       // A page in a run that carries no download of its own is a way in, not a dead end: show its episodes.
       if (episodes.length > 1) return renderEpisodes();
+      const dl = onDownloadPage() ? "" : downloadHref();
+      if (dl) { oneButton(dl); return; }
       body.innerHTML = `<p class="ds-note">مش لاقيين جودات على الصفحة دي.</p>`;
       placePanel();
       return;
@@ -465,6 +636,9 @@
       // back to the route it has always used.
       let priming = false;
       const prime = async () => {
+        // Nothing to prime on the site's own chain: the press navigates to the download page, and no request of ours is
+        // made for a rule to help. Priming would arm a referer rule that the new chain must not carry.
+        if (downloadHref() || onDownloadPage()) return;
         if (priming || button.dataset.primed || button.dataset.open || button.disabled) return;
         if (typeof chrome === "undefined" || !chrome.runtime || !chrome.runtime.id) return;
         priming = true;
@@ -495,6 +669,47 @@
       button.addEventListener("pointerdown", prime);
       button.addEventListener("pointerenter", prime);
       button.addEventListener("click", async () => {
+        // The site's own chain first: go to the download page, and press the quality's server link from there. This is
+        // the path a download manager sees, so it is the path we take.
+        // The site's own download page is recognised by its server links, not by the shape of its blocks: the blocks
+        // have been rearranged before. On that page the press only ever clicks a link - it never resolves, never hands
+        // over, never opens a tab of its own. Anything else there is the old route sneaking back in.
+        // Only the site's own redirector marks its chain page. A page with quality blocks but no /l/ links is somebody
+        // else's - the fixture that proves the foreign path, a mirror - and it must keep the route it always had.
+        const onSiteChainPage = !!document.querySelector('a[href*="/l/"]');
+        if (onSiteChainPage) {
+          const box = qualityBox(q.title);
+          const link = serverLink(box);
+          if (link) {
+            button.disabled = true;
+            setState(state, "رايحين سيرفر الموقع…");
+            writeHop({ at: Date.now(), q: q.title, from: location.href });
+            // The link opens the site's gate in a new tab, and the gate is walked there. This marker is what tells that
+            // tab the chain was started on purpose, and how many of the gate's own steps have already been taken.
+            // A new press starts a new chain: the marker and the trail are both reset here, so nothing from an earlier
+            // press - in this tab, in another, or in an earlier run on the same profile - can be read as this one.
+            writeGate({ at: Date.now(), href: link.href, q: q.title, step: 0, last: "", nonce: String(Date.now()) + "-" + Math.random().toString(36).slice(2, 8) });
+            try { if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) { chrome.storage.local.remove("downseed:gatetrail"); } } catch { }
+            link.click();
+            return;
+          }
+          // On the site's download page with nothing pressable for that quality: say so and stop. Falling through to
+          // the old route here is what put a POST from the worker back into a chain that must be the site's.
+          setState(state, box ? "الجودة دي مالهاش سيرفر مباشر. مفيش حاجة اتعملت." : "الجودة دي مش على صفحة التحميل. مفيش حاجة اتعملت.");
+          return;
+
+        }
+        const dl = downloadHref();
+        if (dl) {
+          button.disabled = true;
+          setState(state, "رايحين صفحة التحميل…");
+          // The order of these two lines is the whole mechanism: the marker is written first, in this same tick, with
+          // no await between the write and the navigation. A write placed after location.href never runs at all, and a
+          // write behind an await runs after the new page has already loaded and read for the marker.
+          writeMark(PENDING, { at: Date.now(), q: q.title });
+          location.href = dl;
+          return;
+        }
         // A quality whose servers are all somebody else's has nothing to resolve: the same press opens that server in
         // a tab, and the card says so before it happens.
         if (button.dataset.open) {
@@ -598,6 +813,7 @@
       body.appendChild(row);
     }
     placePanel();
+    showFollowed();
   }
 
   async function render() {
@@ -660,19 +876,157 @@
     }).observe(document.body, { childList: true, subtree: true });
   }
 
+  // --- The site's own gate ----------------------------------------------------------------------------------------
+  // A quality's /l/ link lands on the site's download gate: two pages, each with its own «اضغط للتحميل» button, a
+  // ten-second countdown, and then the page's own final link. The file only exists at the end of that, so the chain is
+  // walked here with the page's own buttons and nothing else - no request is made, and the token in the final href is
+  // never rebuilt. Two steps is the whole gate: a third page is not pressed, and the same final link is never pressed
+  // twice, because the page it belongs to is the same page.
+
+  function waitForFinal(ms) {
+    return new Promise((resolve) => {
+      const started = Date.now();
+      const tick = () => {
+        const b = document.querySelector("#btn");
+        if (b) {
+          const st = getComputedStyle(b);
+          if (st.display !== "none" && st.visibility !== "hidden" && b.offsetParent !== null) { resolve(b); return; }
+        }
+        if (Date.now() - started > ms) { resolve(null); return; }
+        setTimeout(tick, 250);
+      };
+      tick();
+    });
+  }
+
+  // What is on the screen when the countdown did not produce a link. A row that says "timeout" and nothing else cannot
+  // be acted on; this says which part of the page was where.
+  function gateShape() {
+    const out = [];
+    const n = document.querySelector("#asCountdownNumber");
+    out.push("count=" + (n ? String(n.textContent || "").trim() || "empty" : "none"));
+    const s = document.querySelector("#start");
+    out.push("start=" + (s ? (s.disabled ? "disabled" : "enabled") : "none"));
+    const b = document.querySelector("#btn");
+    out.push("btn=" + (b ? "present" : "none"));
+    const t = (document.body ? document.body.innerText : "").replace(/\s+/g, " ").trim();
+    out.push("text=" + t.slice(0, 140));
+    return out.join(" ");
+  }
+
+  // The gate's own link is a file when its address names one. A step's link is the site's own page and is pressed; the
+  // file's link is handed over instead, because a press on it is a navigation to the film, not a download of it.
+  function fileAddress(href) {
+    let u = null;
+    try { u = new URL(href); } catch { return false; }
+    return MEDIA.test(u.pathname);
+  }
+
+  async function runGate() {
+    if (!/\/category\/dl\//.test(location.pathname)) return false;
+    if (!(typeof chrome !== "undefined" && chrome.storage && chrome.storage.local)) return false;
+    let m = null;
+    try { const got = await chrome.storage.local.get(GATE); m = got && got[GATE]; } catch { return false; }
+    if (!m) return false;
+    if (!fresh(m, 300000)) { try { chrome.storage.local.remove(GATE); } catch { } return false; }
+    const step = (Number(m.step) || 0) + 1;
+    if (step > 2) { gateSay("gate=done steps=" + (Number(m.step) || 0)); return true; }
+    // The gate draws its own button after the page settles, so it is waited for the same way the final link is - and
+    // "not there yet" is only said after that wait, with the page described.
+    let start = document.querySelector("#start");
+    for (let i = 0; i < 40 && !start; i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      start = document.querySelector("#start");
+    }
+    if (!start) { gateSay("gate step=" + step + " no-start " + gateShape()); return true; }
+    gateSay("gate step=" + step + " start=pressed count=" + gateCount());
+    start.click();
+    const btn = await waitForFinal(25000);
+    if (!btn) { gateSay("gate step=" + step + " btn=timeout " + gateShape()); return true; }
+    const href = btn.href || "";
+    if (href && href === String(m.last || "")) { gateSay("gate step=" + step + " btn=already-pressed href=" + href.slice(0, 160)); return true; }
+    // The link the page itself offers, written down before it is pressed: what it points at is the site's answer, and it
+    // is the thing a person could not see without waiting out the countdown.
+    gateSay("gate step=" + step + " btn=ready href=" + href.slice(0, 160) + " count=" + gateCount());
+    try { await chrome.storage.local.set({ "downseed:gate": { at: Date.now(), href: m.href || "", q: m.q || "", step: step, last: href, nonce: m.nonce || "" } }); } catch { }
+    // The last link in the gate is the file itself, and pressing it is what plays the film in this tab instead of
+    // saving it. So it is not pressed: the address the page gave is handed to the path that already saves files - the
+    // same hand-off a press in the panel uses, which puts the referer on that one address and lets the browser's own
+    // downloader take it. The address is the page's own, character for character; nothing here rebuilds or edits it.
+    if (fileAddress(href)) {
+      let reply = null;
+      try {
+        reply = await chrome.runtime.sendMessage({ type: "downseed-handoff", url: href, referer: location.href, name: m.q || "" });
+      } catch (err) { reply = { ok: false, why: String((err && err.message) || err) }; }
+      // What the hand-off answered is the trail's last line: a refusal is a refusal with its reason, not a retry and
+      // not a silent press of the link it refused.
+      gateSay("gate step=" + step + " btn=handoff href=" + href.slice(0, 160) + " reply=" + (reply && reply.ok ? "ok" : "no:" + String((reply && reply.why) || "no-reply")));
+      return true;
+    }
+    gateSay("gate step=" + step + " btn=pressed href=" + href.slice(0, 160));
+    btn.click();
+    return true;
+  }
+
+  // What the gate did is written on the page and kept in the extension's own store. The page line is what a person
+  // watching would see; the store is the trail, because two steps take twenty seconds and a harness that starts reading
+  // late would otherwise see only the last one - which is exactly how a row showed "step=2" and nothing before it.
+  function gateSay(v) {
+    try { document.documentElement.dataset.downseed = v; } catch { }
+    try {
+      if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
+        chrome.storage.local.get("downseed:gatetrail").then((got) => {
+          const t = (got && got["downseed:gatetrail"]) || [];
+          t.push({ at: Date.now(), page: String(location.href).slice(0, 140), v: v });
+          while (t.length > 24) { t.shift(); }
+          chrome.storage.local.set({ "downseed:gatetrail": t });
+        }).catch(() => { });
+      }
+    } catch { }
+  }
+
+  // The number the page is counting down, or none. Read at the moment of a press so the row says what the page showed
+  // then, not what it showed a second later.
+  function gateCount() {
+    const n = document.querySelector("#asCountdownNumber");
+    if (!n) return "none";
+    const t = String(n.textContent || "").trim();
+    return t || "empty";
+  }
+
   function boot() {
+    // A press that took us to the download page, or to a file host's page, is continued here - before anything of the
+    // panel is drawn, because on those pages the panel is not the point.
     // Nothing at all on a page that is not the site's: the mark appears only where the page carries the site's own
     // download block or a download page behind it. Every other site on the web gets an untouched document.
     //
     // The block is not always there at the moment this runs - the site fills some of its sections in late, and a slow
     // machine makes that window longer - so the page is looked at again for as long as a person would wait, instead of
     // once at load and never again. That is the difference between a card that is sometimes missing and one that is not.
+    // The site's gate is a step in the chain, not a page to decorate: it is walked before the panel, because the panel
+    // has nothing to add there and the file does not exist until the gate is done.
+    if (/\/category\/dl\//.test(location.pathname)) { try { runGate(); } catch { } return; }
     const ready = () => onDownloadPage() || downloadHref();
-    if (ready()) { mount(); return; }
+    // The mark comes first and always, exactly as before: a press that continues a chain is a second job, and it runs
+    // only after the panel is up. Nothing about the chain may decide whether the mark appears.
+    const after = () => {
+      try { if (followPending()) return; } catch { }
+      try {
+        if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
+          chrome.storage.local.get("downseed:hop").then((got) => {
+            const h = got && got["downseed:hop"];
+            if (!fresh(h, 180000)) { if (h) chrome.storage.local.remove("downseed:hop"); return; }
+            chrome.storage.local.remove("downseed:hop");
+            if (!onDownloadPage()) note("وصلنا لصفحة سيرفر الملف. الضغطة عليها ليك - إحنا مش بنضغط في صفحة مش بتاعتنا.", location.href);
+          }).catch(() => { });
+        }
+      } catch { }
+    };
+    if (ready()) { mount(); after(); return; }
     let tries = 0;
     const timer = setInterval(() => {
       tries += 1;
-      if (ready()) { clearInterval(timer); mount(); }
+      if (ready()) { clearInterval(timer); mount(); after(); }
       else if (tries > 90) clearInterval(timer);
     }, 500);
   }
