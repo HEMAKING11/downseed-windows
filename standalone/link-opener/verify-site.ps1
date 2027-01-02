@@ -2372,7 +2372,7 @@ finally {
         $(if ($resolvedOk) { 'yes' } else { 'no' }), `
         $(if ($downloadOk) { 'yes' } else { 'no' }), `
         $(if ($keptOk) { 'yes' } else { 'no' }))
-    Say ("PROOF result series mark={0} episode-qualities={1} episode-list={2} picked={3} download={4} kept-after-close={5} two-at-once={6} card={7} page-kept={8} tabs-restored={9} page-proof={10}" -f `
+    Say ("PROOF result series mark={0} episode-qualities={1} episode-list={2} picked={3} download={4} kept-after-close={5} two-at-once={6} card={7} tabs-restored={8} page-proof={9}" -f `
         $(if ($seriesMarkOk) { 'yes' } else { 'no' }), `
         $(if ($episodeQualitiesOk) { 'yes' } else { 'no' }), `
         $(if ($episodeListOk) { 'yes' } else { 'no' }), `
@@ -2381,9 +2381,12 @@ finally {
         $(if ($seriesKeptOk) { 'yes' } else { 'no' }), `
         $(if ($script:twoOk) { 'yes' } else { 'no' }), `
         $(if ($cardOk) { 'yes' } else { 'no' }), `
-        $(if ($filmPageOk -and $seriesPageOk) { 'yes' } else { 'no' }), `
         $(if ($filmTabsOk -and $seriesTabsOk) { 'yes' } else { 'no' }), `
         $(if ($script:pageProofOk) { 'yes' } else { 'no' }))
+    # Information, not a gate: the old check wanted the film tab to stay on the film page, and the chain's press
+    # navigates it to the download page on purpose. A verdict on a behaviour that changed by design is a false red, and
+    # the fact that matters - where the tab landed - is its own line in the chain-film phase.
+    Say ("PROOF info page-kept={0} film={1} series={2}" -f $(if ($filmPageOk -and $seriesPageOk) { 'yes' } else { 'no' }), $(if ($filmPageOk) { 'yes' } else { 'no' }), $(if ($seriesPageOk) { 'yes' } else { 'no' }))
     Say ("PROOF result page-guard={0}" -f $(if ($script:pageGuardOk) { 'yes' } else { 'not-measured' }))
     if ($script:seriesNotFound) { Say 'PROOF result series skipped=not-found' }
     # Information, not a gate: this round measures whether the film page's press carries its quality across the
@@ -2402,7 +2405,7 @@ if ($domainOk -and $markOk -and $qualitiesOk -and $downloadOk -and $keptOk -and
     # The series half is gated only when a series was actually found and measured: a search that returns films says
     # series page=not-found, and a run that measured nothing there is not a run that failed there.
     ($script:seriesNotFound -or ($seriesMarkOk -and $episodeQualitiesOk -and $episodeListOk -and $episodePickedOk -and $seriesDownloadOk -and $seriesKeptOk -and $seriesPageOk -and $seriesTabsOk)) -and
-    $cardOk -and $filmPageOk -and $filmTabsOk -and $refererMainOk -and $script:nodlOk) {
+    $cardOk -and $filmTabsOk -and $refererMainOk -and $script:nodlOk) {
     # page-proof is printed and not gated: it depends on the site answering with a page, which no build controls. The
     # logic it was written to prove is the predicate's cases 3 and 6, which are deterministic.
     if ($script:seriesNotFound) {
