@@ -1,0 +1,28 @@
+run-id=53242937002 index=1 started=2027-01-02T03:41:59.2069431Z secs=106.1 exit=0 verdict=FAIL zip=downseed-link-opener-2.1.24.zip
+# Downseed Link Opener - on the site's own pages
+run 2027-01-02 03:41:59 on runnervm8z2it
+
+PROOF runtime ps=7.6.11 clr=10.0.16 os=Microsoft Windows NT 10.0.26100.0
+PROOF zip name=downseed-link-opener-2.1.24.zip bytes=61758 sha256=3bb2b3472adf43641792cbde0ac02f4984b50c4f71764d973c869eac829101dc entries=15 extension-name=Downseed Link Opener
+PROOF app installed=no processes=0
+PROOF extension=absent (control run: the same browser, the same page, nothing of ours loaded)
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=712 downloads=D:\a\_temp\link-opener-site-dl-9552eaa68ee1458ca7d3e7e92a22c944
+PROOF worker=none (control run)
+PROOF worker url= name=Downseed Link Opener
+PROOF downloads set=D:\a\_temp\link-opener-site-dl-9552eaa68ee1458ca7d3e7e92a22c944 by=browser
+PROOF env nonext search=https:///find/?word=%D9%81%D9%8A%D9%84%D9%85&type=movies click=none
+PROOF env nonext film=chrome-error://chromewebdata/
+PROOF env nonext notice=anti-adblock=absent
+PROOF env nonext download-href=
+PROOF: CONTROL - the same page and the same presses with no extension loaded; compare the env lines
+PROOF gate trail=empty
+PROOF result domain=no mark=no qualities=no resolved=no download=no kept-after-close=no
+PROOF result series mark=no episode-qualities=no episode-list=no picked=no download=no kept-after-close=no two-at-once=no card=no tabs-restored=no page-proof=no
+PROOF info download=no kept-after-close=no
+PROOF info series download=no kept-after-close=no
+PROOF info page-kept=no film=no series=no
+PROOF info kept-after-close=no page-kept=no series-download=no series-kept=no
+PROOF result page-guard=not-measured
+PROOF result chain-film hop=no
+PROOF result referer-maintab referer=no
+PROOF result no-download card=no tab=no wire=no
